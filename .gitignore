@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+
+.env
+.env.*
+.streamlit/secrets.toml
+
+.ipynb_checkpoints/
+
+*.h5
+*.hdf5
+
+*.pkl
+*.joblib
+
+app_before_*.py
+app_backup.py
