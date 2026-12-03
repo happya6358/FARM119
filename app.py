@@ -148,7 +148,7 @@ if removed_duplicates:
     st.warning(f"웹 표시를 위해 동일 날짜·격자 중복 {removed_duplicates}행을 임시 제외했습니다. 공식 분석에는 일별 대표 관측 CSV를 사용하세요.")
 st.caption("⚠️ NASA 품질 미충족 관측이 포함된 탐색적 분석입니다. 3 km 격자값을 개별 밭의 실제 수분이나 실시간 값으로 해석하지 마세요.")
 
-tab_map, tab_ai, tab_crop, tab_water, tab_data = st.tabs(["🗺️ 농경지 지도", "🤖 AI 분석", "🌾 작물 가이드", "🚿 가상 관개", "📊 데이터 분석"])
+tab_map, tab_ai, tab_crop, tab_water, tab_data = st.tabs(["🗺️ 농경지 지도", '🧠 AI 분석', "🌾 작물 가이드", "🚿 가상 관개", "📊 데이터 분석"])
 
 with tab_map:
     st.subheader("부여군 3 km 토양수분 분포")
@@ -177,8 +177,8 @@ with tab_map:
         return {"fillColor": color, "color": "#42564c", "weight": 1, "fillOpacity": 0.78}
 
     geojson = folium.GeoJson(map_data.to_json(), name="SMAP 3 km", style_function=style,
-        tooltip=folium.GeoJsonTooltip(fields=["grid_id", "soil_moisture", "qa", "farm_ratio"],
-        aliases=["격자 ID", "토양수분 (m³/m³)", "NASA QA", "밭 포함 면적비 (%)"], localize=True))
+        tooltip=folium.GeoJsonTooltip(fields=['grid_id', 'soil_moisture', 'farm_ratio'],
+        aliases=['격자 ID', '토양수분 (m³/m³)', '밭 포함 면적비 (%)'], localize=True))
     geojson.add_to(m)
     if map_mode == "토양수분":
         cmap.add_to(m)
@@ -203,7 +203,7 @@ with tab_map:
     cols[0].metric("격자 ID", selected_grid)
     cols[1].metric("토양수분", f"{row['soil_moisture']:.3f} m³/m³" if pd.notna(row['soil_moisture']) else "관측 없음")
     cols[2].metric("밭 면적 비율", f"{row['farm_ratio']:.2f}%")
-    cols[3].metric("원본 QA", str(int(row['qa'])) if pd.notna(row['qa']) else "없음")
+    cols[3].metric("관측 상태", "관측 있음" if pd.notna(row["soil_moisture"]) else "미관측")
 
 # 모든 탭에 공통으로 사용될 선택 격자
 selected_grid = st.session_state["current_grid"]
@@ -212,7 +212,7 @@ sm = selected_row["soil_moisture"]
 qa = selected_row["qa"]
 
 with tab_ai:
-    st.subheader("🤖 Isolation Forest 이상탐지")
+    st.subheader('🧠 Isolation Forest 이상탐지')
     st.caption("2018년 3,959개 날짜별 대표 관측 레코드로 학습한 탐색적 결과 · contamination=0.05 설정")
     if ai_day.empty:
         st.info("이 날짜의 AI 분석 결과가 없습니다.")
@@ -232,6 +232,16 @@ with tab_ai:
                 st.success(f"🟢 {selected_grid} : 모델상 정상 패턴")
             st.metric("AI 이상점수 (낮을수록 이상에 가까움)", f"{a['anomaly_score']:.4f}")
     st.info("AI 이상탐지는 가뭄 판정이나 관개 필요성 예측이 아닙니다. 모델의 독립 검증은 아직 수행하지 않았습니다.")
+    # FARM119 STEP40 model A/B/C holdout panel
+    from farm119_ai_comparison_panel import render_ai_comparison_panel
+    render_ai_comparison_panel(selected_grid=selected_grid, selected_date=selected_date)
+    # FARM119 STEP41 separate AI / scenario dryness / QA
+    from farm119_status_panel import render_status_panel
+    render_status_panel(
+        selected_grid=selected_grid, selected_date=selected_date,
+        selected_crop=selected_crop, soil_moisture=sm,
+        qa=qa, ai_label=selected_row.get('anomaly_label', None)
+    )
 
 with tab_crop:
     st.subheader("🌾 작물별 생육 및 수분 관리")
@@ -243,6 +253,13 @@ with tab_crop:
     st.caption("재배 시기는 품종·기상·재배형태에 따라 다릅니다. 여기에는 검증되지 않은 작물별 토양수분 수치를 입력하지 않았습니다.")
 
 with tab_water:
+    # FARM119 STEP44 linked diagnosis-to-irrigation demo
+    from farm119_guided_flow_panel import render_guided_flow_panel
+    render_guided_flow_panel(
+        selected_grid=selected_grid, selected_date=selected_date,
+        selected_crop=selected_crop, soil_moisture=sm, qa=qa,
+        ai_label=selected_row.get('anomaly_label', None)
+    )
     st.subheader("🚿 스마트 스프링클러 — 가상 관개 실험")
     st.caption(f"대상: {selected_grid} · {selected_crop} · {selected_date} | 실제 장치 제어 없음")
     if pd.isna(sm):
@@ -301,7 +318,10 @@ with tab_water:
                 r3.metric("토양 저장량 (계산)", f"{actual*depth*1000:.1f} mm")
                 st.bar_chart(pd.DataFrame({"토양수분 (m³/m³)": [float(sm), final]}, index=["관개 전", "관개 후"]))
                 final_available = (final-pwp)/(fc-pwp)*100
-                st.success("계산상 기준 충족") if final_available >= threshold else st.warning("계산상 기준 미달")
+                if final_available >= threshold:
+                    st.success("계산상 기준 충족")
+                else:
+                    st.warning("계산상 기준 미달")
     st.warning("위성 격자의 표층 토양수분을 가정한 토양층 전체에 동일하게 적용하는 단순 시연입니다. 침투·증발산·배수 등을 반영하지 않으며 실제 관개 권고가 아닙니다.")
     # FARM119 STEP28 RAIN IRRIGATION
 
@@ -476,580 +496,602 @@ with tab_water:
             "선택한 날짜와 격자에 "
             "토양수분 관측값이 없습니다."
         )
+    # FARM119 STEP39 crop irrigation panel (v1)
+    from farm119_irrigation_panel import render_irrigation_panel
+    render_irrigation_panel(
+        initial_sm=sm, selected_crop=selected_crop,
+        selected_date=selected_date, selected_grid=selected_grid
+    )
 
 
 with tab_data:
-
-    import altair as alt
-
-    st.subheader("농경지 토양수분 및 기상 분석")
-
-    st.caption(
-        "2018년 NASA 위성 토양수분과 "
-        "기상청 부여 관측소 강수량·기온 비교"
+    # FARM119 STEP45-2 UNIFIED DATA VIEW
+    _farm119_data_mode = st.radio(
+        '분석 화면', ['📈 통합 분석', '🔬 상세 연구자료'],
+        horizontal=True, key='farm119_step452_data_mode',
+        label_visibility='collapsed'
     )
-
-    # ======================================
-    # 1. 기상자료 불러오기
-    # ======================================
-
-    weather_file = (
-        Path(__file__).resolve().parent
-        / "output"
-        / "buyeo_weather_2018_clean.csv"
-    )
-
-    weather = pd.read_csv(
-        weather_file,
-        parse_dates=["date"]
-    )
-
-    weather["rainfall_mm"] = pd.to_numeric(
-        weather["rainfall_mm"],
-        errors="coerce"
-    )
-
-    weather["temperature_c"] = pd.to_numeric(
-        weather["temperature_c"],
-        errors="coerce"
-    )
-
-    # 선택 격자의 토양수분 자료
-    hist = soil.loc[
-        soil["grid_id"] == selected_grid
-    ].copy()
-
-    hist = hist.sort_values("date")
-
-    # ======================================
-    # 2. 날짜별 기상정보
-    # ======================================
-
-    st.markdown("### 선택 날짜의 관측 현황")
-
-    selected_weather = weather.loc[
-        weather["date"].dt.date == selected_date
-    ]
-
-    selected_soil = hist.loc[
-        hist["date"].dt.date == selected_date
-    ]
-
-    def show_number(value, unit, digits=1):
-        if pd.isna(value):
-            return "자료 없음"
-        return f"{float(value):.{digits}f} {unit}"
-
-    if selected_weather.empty:
-        rain_value = float("nan")
-        temp_value = float("nan")
-    else:
-        rain_value = selected_weather.iloc[0]["rainfall_mm"]
-        temp_value = selected_weather.iloc[0]["temperature_c"]
-
-    if selected_soil.empty:
-        soil_value = float("nan")
-    else:
-        soil_value = selected_soil.iloc[0]["soil_moisture"]
-
-    c1, c2, c3 = st.columns(3)
-
-    c1.metric(
-        "위성 토양수분",
-        show_number(soil_value, "m³/m³", 3)
-    )
-
-    c2.metric(
-        "부여 관측소 일강수량",
-        show_number(rain_value, "mm")
-    )
-
-    c3.metric(
-        "부여 관측소 평균기온",
-        show_number(temp_value, "℃")
-    )
-
-    st.caption(
-        "강수량 자료가 없는 날짜는 0mm가 아닌 "
-        "'자료 없음'으로 표시합니다."
-    )
-
-    # ======================================
-    # 3. 토양수분·강수량 통합 그래프
-    # ======================================
-
-    st.markdown("### 토양수분과 강수량 변화")
-
-    st.write(
-        "위성 관측일의 토양수분 변화와 "
-        "부여 관측소의 일강수량을 비교합니다."
-    )
-
-    if hist.empty:
-
-        st.info(
-            "선택한 격자의 토양수분 자료가 없습니다."
-        )
-
+    if _farm119_data_mode == '📈 통합 분석':
+        from farm119_unified_data_panel import render_unified_data_panel
+        render_unified_data_panel(soil=soil, selected_grid=selected_grid, selected_date=selected_date)
     else:
 
-        # 토양수분 선그래프
-        soil_chart = (
-            alt.Chart(hist)
-            .mark_line(
-                color="#26745D",
-                point=True
-            )
-            .encode(
-                x=alt.X(
-                    "date:T",
-                    title="날짜"
-                ),
-                y=alt.Y(
-                    "soil_moisture:Q",
-                    title="토양수분 (m³/m³)",
-                    scale=alt.Scale(zero=False)
-                ),
-                tooltip=[
-                    alt.Tooltip(
-                        "date:T",
-                        title="날짜",
-                        format="%Y-%m-%d"
-                    ),
-                    alt.Tooltip(
-                        "soil_moisture:Q",
-                        title="토양수분",
-                        format=".4f"
-                    )
-                ]
-            )
-            .properties(height=250)
-        )
+        import altair as alt
 
-        # 강수량 막대그래프
-        rain_chart = (
-            alt.Chart(
-                weather.dropna(
-                    subset=["rainfall_mm"]
-                )
-            )
-            .mark_bar(
-                color="#78AEDA",
-                size=4
-            )
-            .encode(
-                x=alt.X(
-                    "date:T",
-                    title="날짜"
-                ),
-                y=alt.Y(
-                    "rainfall_mm:Q",
-                    title="일강수량 (mm)"
-                ),
-                tooltip=[
-                    alt.Tooltip(
-                        "date:T",
-                        title="날짜",
-                        format="%Y-%m-%d"
-                    ),
-                    alt.Tooltip(
-                        "rainfall_mm:Q",
-                        title="강수량",
-                        format=".1f"
-                    )
-                ]
-            )
-            .properties(height=180)
-        )
-
-        combined_chart = (
-            alt.vconcat(
-                soil_chart,
-                rain_chart
-            )
-            .resolve_scale(
-                x="shared"
-            )
-        )
-
-        st.altair_chart(
-            combined_chart,
-            use_container_width=True
-        )
+        st.subheader("농경지 토양수분 및 기상 분석")
 
         st.caption(
-            "상단: SMAP–Sentinel-1 3 km 토양수분 | "
-            "하단: 기상청 부여 ASOS 일강수량. "
-            "관측되지 않은 토양수분 날짜는 "
-            "임의로 보간하지 않았습니다. "
-            "강수량 결측일은 막대를 표시하지 않습니다."
+            "2018년 NASA 위성 토양수분과 "
+            "기상청 부여 관측소 강수량·기온 비교"
         )
 
-    # ======================================
-    # 4. 평균기온 그래프
-    # ======================================
+        # ======================================
+        # 1. 기상자료 불러오기
+        # ======================================
 
-    st.markdown("### 2018년 평균기온 변화")
-
-    temp_chart = (
-        alt.Chart(
-            weather.dropna(
-                subset=["temperature_c"]
-            )
-        )
-        .mark_line(
-            color="#D68A59"
-        )
-        .encode(
-            x=alt.X(
-                "date:T",
-                title="날짜"
-            ),
-            y=alt.Y(
-                "temperature_c:Q",
-                title="평균기온 (℃)"
-            ),
-            tooltip=[
-                alt.Tooltip(
-                    "date:T",
-                    title="날짜",
-                    format="%Y-%m-%d"
-                ),
-                alt.Tooltip(
-                    "temperature_c:Q",
-                    title="평균기온",
-                    format=".1f"
-                )
-            ]
-        )
-        .properties(height=230)
-    )
-
-    st.altair_chart(
-        temp_chart,
-        use_container_width=True
-    )
-
-    # ======================================
-    # 5. 선택 격자의 관측자료 표
-    # ======================================
-
-    st.markdown("### 선택 격자 관측자료")
-
-    if not hist.empty:
-
-        display_df = pd.DataFrame({
-            "관측 날짜": hist["date"].dt.strftime(
-                "%Y-%m-%d"
-            ),
-            "토양수분 (m³/m³)":
-                hist["soil_moisture"].round(4)
-        })
-
-        # 저장된 관측시간이 있으면 표시
-        if "observation_time" in hist.columns:
-
-            display_df.insert(
-                1,
-                "관측 장면 시작시간 (UTC)",
-                pd.to_datetime(
-                    hist["observation_time"],
-                    errors="coerce",
-                    utc=True
-                ).dt.strftime("%H:%M:%S")
-            )
-
-        st.dataframe(
-            display_df,
-            hide_index=True,
-            use_container_width=True
+        weather_file = (
+            Path(__file__).resolve().parent
+            / "output"
+            / "buyeo_weather_2018_clean.csv"
         )
 
-        # 원본 CSV는 품질정보 보존
-        st.download_button(
-            "선택 격자 원본 CSV 다운로드",
-            hist.to_csv(
-                index=False
-            ).encode("utf-8-sig"),
-            file_name=(
-                f"FARM119_{selected_grid}_2018.csv"
-            ),
-            mime="text/csv"
+        weather = pd.read_csv(
+            weather_file,
+            parse_dates=["date"]
         )
 
-    # ======================================
-    # 6. 품질 및 자료 안내
-    # ======================================
-
-    with st.expander("자료 출처 및 품질 안내"):
-
-        st.write(
-            "토양수분: NASA SMAP–Sentinel-1 "
-            "3 km 위성자료"
+        weather["rainfall_mm"] = pd.to_numeric(
+            weather["rainfall_mm"],
+            errors="coerce"
         )
 
-        st.write(
-            "강수량·평균기온: 기상청 부여 "
-            "종관기상관측소(236)"
+        weather["temperature_c"] = pd.to_numeric(
+            weather["temperature_c"],
+            errors="coerce"
         )
 
-        st.write(
-            "위성자료에는 권장 품질 기준을 "
-            "충족하지 못하는 관측값이 포함되어 "
-            "있습니다. 결과 해석에 주의가 필요합니다."
-        )
+        # 선택 격자의 토양수분 자료
+        hist = soil.loc[
+            soil["grid_id"] == selected_grid
+        ].copy()
 
-        st.write(
-            "부여 관측소의 강수량은 개별 3 km "
-            "격자의 실제 강수량과 다를 수 있습니다."
-        )
+        hist = hist.sort_values("date")
 
-        st.write(
-            "강수량과 토양수분의 변화가 함께 "
-            "나타나더라도 강수만을 변화 원인으로 "
-            "단정할 수 없습니다."
-        )
+        # ======================================
+        # 2. 날짜별 기상정보
+        # ======================================
 
-    st.caption(
-        "FARM119 · 2018년 과거 관측자료 기반 "
-        "연구 및 시연용 서비스"
-    )
-    # FARM119 STEP28 RAIN ANALYSIS
+        st.markdown("### 선택 날짜의 관측 현황")
 
-    import pandas as pd
+        selected_weather = weather.loc[
+            weather["date"].dt.date == selected_date
+        ]
 
-    st.divider()
-    st.markdown("### 강수 전후 토양수분 변화 분석")
+        selected_soil = hist.loc[
+            hist["date"].dt.date == selected_date
+        ]
 
-    st.caption(
-        "기상청 부여 ASOS 관측소의 강수량과 "
-        "선택 격자의 위성 토양수분 변화를 비교합니다."
-    )
+        def show_number(value, unit, digits=1):
+            if pd.isna(value):
+                return "자료 없음"
+            return f"{float(value):.{digits}f} {unit}"
 
-    step28_weather_path = (
-        Path(__file__).resolve().parent
-        / "output"
-        / "buyeo_weather_2018_clean.csv"
-    )
+        if selected_weather.empty:
+            rain_value = float("nan")
+            temp_value = float("nan")
+        else:
+            rain_value = selected_weather.iloc[0]["rainfall_mm"]
+            temp_value = selected_weather.iloc[0]["temperature_c"]
 
-    step28_weather = pd.read_csv(
-        step28_weather_path,
-        parse_dates=["date"]
-    )
-
-    step28_weather["rainfall_mm"] = pd.to_numeric(
-        step28_weather["rainfall_mm"],
-        errors="coerce"
-    )
-
-    step28_weather["temperature_c"] = pd.to_numeric(
-        step28_weather["temperature_c"],
-        errors="coerce"
-    )
-
-    step28_weather["date"] = (
-        step28_weather["date"].dt.normalize()
-    )
-
-    # 선택 격자 자료
-    step28_hist = soil.loc[
-        soil["grid_id"] == selected_grid,
-        ["date", "soil_moisture"]
-    ].copy()
-
-    step28_hist["date"] = pd.to_datetime(
-        step28_hist["date"]
-    )
-
-    step28_hist = (
-        step28_hist
-        .sort_values("date")
-        .reset_index(drop=True)
-    )
-
-    # 선택 날짜 이전 자료만 확인
-    step28_previous = step28_hist.loc[
-        step28_hist["date"].dt.date < selected_date
-    ]
-
-    step28_current = step28_hist.loc[
-        step28_hist["date"].dt.date == selected_date
-    ]
-
-    if step28_current.empty or step28_previous.empty:
-
-        st.info(
-            "선택한 날짜 또는 이전 관측일의 "
-            "토양수분 자료가 부족합니다."
-        )
-
-    else:
-
-        previous_row = step28_previous.iloc[-1]
-        current_row = step28_current.iloc[0]
-
-        previous_date = previous_row["date"]
-        current_date = current_row["date"]
-
-        previous_sm = float(
-            previous_row["soil_moisture"]
-        )
-
-        current_sm = float(
-            current_row["soil_moisture"]
-        )
-
-        change_sm = current_sm - previous_sm
-
-        st.markdown("#### 이전 관측일과 현재 비교")
+        if selected_soil.empty:
+            soil_value = float("nan")
+        else:
+            soil_value = selected_soil.iloc[0]["soil_moisture"]
 
         c1, c2, c3 = st.columns(3)
 
         c1.metric(
-            "이전 관측 토양수분",
-            f"{previous_sm:.3f} m³/m³"
+            "위성 토양수분",
+            show_number(soil_value, "m³/m³", 3)
         )
 
         c2.metric(
-            "현재 토양수분",
-            f"{current_sm:.3f} m³/m³"
+            "부여 관측소 일강수량",
+            show_number(rain_value, "mm")
         )
 
         c3.metric(
-            "토양수분 변화량",
-            f"{change_sm:+.3f} m³/m³"
+            "부여 관측소 평균기온",
+            show_number(temp_value, "℃")
         )
 
         st.caption(
-            f"비교 기간: "
-            f"{previous_date:%Y-%m-%d} ~ "
-            f"{current_date:%Y-%m-%d}"
+            "강수량 자료가 없는 날짜는 0mm가 아닌 "
+            "'자료 없음'으로 표시합니다."
         )
 
-        # 이전 관측 다음 날부터 현재까지
-        interval_dates = pd.date_range(
-            previous_date.normalize()
-            + pd.Timedelta(days=1),
-            current_date.normalize(),
-            freq="D"
+        # ======================================
+        # 3. 토양수분·강수량 통합 그래프
+        # ======================================
+
+        st.markdown("### 토양수분과 강수량 변화")
+
+        st.write(
+            "위성 관측일의 토양수분 변화와 "
+            "부여 관측소의 일강수량을 비교합니다."
         )
 
-        interval_weather = (
-            step28_weather
-            .set_index("date")
-            .reindex(interval_dates)
-        )
+        if hist.empty:
 
-        recorded_days = int(
-            interval_weather["rainfall_mm"]
-            .notna()
-            .sum()
-        )
-
-        total_days = len(interval_dates)
-
-        # 모든 날짜에 강수량 값이 있을 때만 합산
-        if total_days > 0 and recorded_days == total_days:
-
-            interval_rain = (
-                interval_weather["rainfall_mm"].sum()
-            )
-
-            st.metric(
-                "관측 간격 누적강수량",
-                f"{interval_rain:.1f} mm"
+            st.info(
+                "선택한 격자의 토양수분 자료가 없습니다."
             )
 
         else:
 
-            st.info(
-                "관측 간격의 강수량 기록이 "
-                "모두 확보되지 않아 누적강수량을 "
-                "확정할 수 없습니다."
+            # 토양수분 선그래프
+            soil_chart = (
+                alt.Chart(hist)
+                .mark_line(
+                    color="#26745D",
+                    point=True
+                )
+                .encode(
+                    x=alt.X(
+                        "date:T",
+                        title="날짜"
+                    ),
+                    y=alt.Y(
+                        "soil_moisture:Q",
+                        title="토양수분 (m³/m³)",
+                        scale=alt.Scale(zero=False)
+                    ),
+                    tooltip=[
+                        alt.Tooltip(
+                            "date:T",
+                            title="날짜",
+                            format="%Y-%m-%d"
+                        ),
+                        alt.Tooltip(
+                            "soil_moisture:Q",
+                            title="토양수분",
+                            format=".4f"
+                        )
+                    ]
+                )
+                .properties(height=250)
+            )
+
+            # 강수량 막대그래프
+            rain_chart = (
+                alt.Chart(
+                    weather.dropna(
+                        subset=["rainfall_mm"]
+                    )
+                )
+                .mark_bar(
+                    color="#78AEDA",
+                    size=4
+                )
+                .encode(
+                    x=alt.X(
+                        "date:T",
+                        title="날짜"
+                    ),
+                    y=alt.Y(
+                        "rainfall_mm:Q",
+                        title="일강수량 (mm)"
+                    ),
+                    tooltip=[
+                        alt.Tooltip(
+                            "date:T",
+                            title="날짜",
+                            format="%Y-%m-%d"
+                        ),
+                        alt.Tooltip(
+                            "rainfall_mm:Q",
+                            title="강수량",
+                            format=".1f"
+                        )
+                    ]
+                )
+                .properties(height=180)
+            )
+
+            combined_chart = (
+                alt.vconcat(
+                    soil_chart,
+                    rain_chart
+                )
+                .resolve_scale(
+                    x="shared"
+                )
+            )
+
+            st.altair_chart(
+                combined_chart,
+                use_container_width=True
+            )
+
+            st.caption(
+                "상단: SMAP–Sentinel-1 3 km 토양수분 | "
+                "하단: 기상청 부여 ASOS 일강수량. "
+                "관측되지 않은 토양수분 날짜는 "
+                "임의로 보간하지 않았습니다. "
+                "강수량 결측일은 막대를 표시하지 않습니다."
+            )
+
+        # ======================================
+        # 4. 평균기온 그래프
+        # ======================================
+
+        st.markdown("### 2018년 평균기온 변화")
+
+        temp_chart = (
+            alt.Chart(
+                weather.dropna(
+                    subset=["temperature_c"]
+                )
+            )
+            .mark_line(
+                color="#D68A59"
+            )
+            .encode(
+                x=alt.X(
+                    "date:T",
+                    title="날짜"
+                ),
+                y=alt.Y(
+                    "temperature_c:Q",
+                    title="평균기온 (℃)"
+                ),
+                tooltip=[
+                    alt.Tooltip(
+                        "date:T",
+                        title="날짜",
+                        format="%Y-%m-%d"
+                    ),
+                    alt.Tooltip(
+                        "temperature_c:Q",
+                        title="평균기온",
+                        format=".1f"
+                    )
+                ]
+            )
+            .properties(height=230)
+        )
+
+        st.altair_chart(
+            temp_chart,
+            use_container_width=True
+        )
+
+        # ======================================
+        # 5. 선택 격자의 관측자료 표
+        # ======================================
+
+        st.markdown("### 선택 격자 관측자료")
+
+        if not hist.empty:
+
+            display_df = pd.DataFrame({
+                "관측 날짜": hist["date"].dt.strftime(
+                    "%Y-%m-%d"
+                ),
+                "토양수분 (m³/m³)":
+                    hist["soil_moisture"].round(4)
+            })
+
+            # 저장된 관측시간이 있으면 표시
+            if "observation_time" in hist.columns:
+
+                display_df.insert(
+                    1,
+                    "관측 장면 시작시간 (UTC)",
+                    pd.to_datetime(
+                        hist["observation_time"],
+                        errors="coerce",
+                        utc=True
+                    ).dt.strftime("%H:%M:%S")
+                )
+
+            st.dataframe(
+                display_df,
+                hide_index=True,
+                use_container_width=True
+            )
+
+            # 원본 CSV는 품질정보 보존
+            st.download_button(
+                "선택 격자 원본 CSV 다운로드",
+                hist.to_csv(
+                    index=False
+                ).encode("utf-8-sig"),
+                file_name=(
+                    f"FARM119_{selected_grid}_2018.csv"
+                ),
+                mime="text/csv"
+            )
+
+        # ======================================
+        # 6. 품질 및 자료 안내
+        # ======================================
+
+        with st.expander("자료 출처 및 품질 안내"):
+
+            st.write(
+                "토양수분: NASA SMAP–Sentinel-1 "
+                "3 km 위성자료"
             )
 
             st.write(
-                f"강수량 기록이 있는 날짜: "
-                f"{recorded_days}/{total_days}일"
+                "강수량·평균기온: 기상청 부여 "
+                "종관기상관측소(236)"
             )
 
-        if change_sm > 0:
-
-            st.success(
-                "이전 위성 관측일보다 "
-                "토양수분이 증가했습니다."
+            st.write(
+                "위성자료에는 권장 품질 기준을 "
+                "충족하지 못하는 관측값이 포함되어 "
+                "있습니다. 결과 해석에 주의가 필요합니다."
             )
 
-        elif change_sm < 0:
-
-            st.warning(
-                "이전 위성 관측일보다 "
-                "토양수분이 감소했습니다."
+            st.write(
+                "부여 관측소의 강수량은 개별 3 km "
+                "격자의 실제 강수량과 다를 수 있습니다."
             )
 
-        else:
-
-            st.info(
-                "이전 위성 관측일과 "
-                "토양수분이 동일합니다."
+            st.write(
+                "강수량과 토양수분의 변화가 함께 "
+                "나타나더라도 강수만을 변화 원인으로 "
+                "단정할 수 없습니다."
             )
 
         st.caption(
-            "토양수분 변화는 강수 외에도 "
-            "관개, 배수, 증발산, 관측 조건의 "
-            "영향을 받을 수 있습니다."
+            "FARM119 · 2018년 과거 관측자료 기반 "
+            "연구 및 시연용 서비스"
+        )
+        # FARM119 STEP28 RAIN ANALYSIS
+
+        import pandas as pd
+
+        st.divider()
+        st.markdown("### 강수 전후 토양수분 변화 분석")
+
+        st.caption(
+            "기상청 부여 ASOS 관측소의 강수량과 "
+            "선택 격자의 위성 토양수분 변화를 비교합니다."
         )
 
-    # 최근 강수량 확인
-    st.markdown("#### 선택 날짜의 선행 강수량")
-
-    step28_selected_ts = pd.Timestamp(selected_date)
-
-    step28_rain_metrics = []
-
-    for window in [3, 7]:
-
-        window_dates = pd.date_range(
-            end=step28_selected_ts,
-            periods=window,
-            freq="D"
+        step28_weather_path = (
+            Path(__file__).resolve().parent
+            / "output"
+            / "buyeo_weather_2018_clean.csv"
         )
 
-        window_data = (
-            step28_weather
-            .set_index("date")
-            .reindex(window_dates)["rainfall_mm"]
+        step28_weather = pd.read_csv(
+            step28_weather_path,
+            parse_dates=["date"]
         )
 
-        if window_data.notna().all():
+        step28_weather["rainfall_mm"] = pd.to_numeric(
+            step28_weather["rainfall_mm"],
+            errors="coerce"
+        )
 
-            step28_rain_metrics.append(
-                f"{window_data.sum():.1f} mm"
+        step28_weather["temperature_c"] = pd.to_numeric(
+            step28_weather["temperature_c"],
+            errors="coerce"
+        )
+
+        step28_weather["date"] = (
+            step28_weather["date"].dt.normalize()
+        )
+
+        # 선택 격자 자료
+        step28_hist = soil.loc[
+            soil["grid_id"] == selected_grid,
+            ["date", "soil_moisture"]
+        ].copy()
+
+        step28_hist["date"] = pd.to_datetime(
+            step28_hist["date"]
+        )
+
+        step28_hist = (
+            step28_hist
+            .sort_values("date")
+            .reset_index(drop=True)
+        )
+
+        # 선택 날짜 이전 자료만 확인
+        step28_previous = step28_hist.loc[
+            step28_hist["date"].dt.date < selected_date
+        ]
+
+        step28_current = step28_hist.loc[
+            step28_hist["date"].dt.date == selected_date
+        ]
+
+        if step28_current.empty or step28_previous.empty:
+
+            st.info(
+                "선택한 날짜 또는 이전 관측일의 "
+                "토양수분 자료가 부족합니다."
             )
 
         else:
 
-            step28_rain_metrics.append(
-                "자료 불충분"
+            previous_row = step28_previous.iloc[-1]
+            current_row = step28_current.iloc[0]
+
+            previous_date = previous_row["date"]
+            current_date = current_row["date"]
+
+            previous_sm = float(
+                previous_row["soil_moisture"]
             )
 
-    rc1, rc2 = st.columns(2)
+            current_sm = float(
+                current_row["soil_moisture"]
+            )
 
-    rc1.metric(
-        "최근 3일 누적강수량",
-        step28_rain_metrics[0]
-    )
+            change_sm = current_sm - previous_sm
 
-    rc2.metric(
-        "최근 7일 누적강수량",
-        step28_rain_metrics[1]
-    )
+            st.markdown("#### 이전 관측일과 현재 비교")
 
-    st.caption(
-        "선택 날짜 포함 누적강수량입니다. "
-        "강수량이 비어 있는 날짜가 있으면 "
-        "합계를 표시하지 않습니다."
-    )
+            c1, c2, c3 = st.columns(3)
+
+            c1.metric(
+                "이전 관측 토양수분",
+                f"{previous_sm:.3f} m³/m³"
+            )
+
+            c2.metric(
+                "현재 토양수분",
+                f"{current_sm:.3f} m³/m³"
+            )
+
+            c3.metric(
+                "토양수분 변화량",
+                f"{change_sm:+.3f} m³/m³"
+            )
+
+            st.caption(
+                f"비교 기간: "
+                f"{previous_date:%Y-%m-%d} ~ "
+                f"{current_date:%Y-%m-%d}"
+            )
+
+            # 이전 관측 다음 날부터 현재까지
+            interval_dates = pd.date_range(
+                previous_date.normalize()
+                + pd.Timedelta(days=1),
+                current_date.normalize(),
+                freq="D"
+            )
+
+            interval_weather = (
+                step28_weather
+                .set_index("date")
+                .reindex(interval_dates)
+            )
+
+            recorded_days = int(
+                interval_weather["rainfall_mm"]
+                .notna()
+                .sum()
+            )
+
+            total_days = len(interval_dates)
+
+            # 모든 날짜에 강수량 값이 있을 때만 합산
+            if total_days > 0 and recorded_days == total_days:
+
+                interval_rain = (
+                    interval_weather["rainfall_mm"].sum()
+                )
+
+                st.metric(
+                    "관측 간격 누적강수량",
+                    f"{interval_rain:.1f} mm"
+                )
+
+            else:
+
+                st.info(
+                    "관측 간격의 강수량 기록이 "
+                    "모두 확보되지 않아 누적강수량을 "
+                    "확정할 수 없습니다."
+                )
+
+                st.write(
+                    f"강수량 기록이 있는 날짜: "
+                    f"{recorded_days}/{total_days}일"
+                )
+
+            if change_sm > 0:
+
+                st.success(
+                    "이전 위성 관측일보다 "
+                    "토양수분이 증가했습니다."
+                )
+
+            elif change_sm < 0:
+
+                st.warning(
+                    "이전 위성 관측일보다 "
+                    "토양수분이 감소했습니다."
+                )
+
+            else:
+
+                st.info(
+                    "이전 위성 관측일과 "
+                    "토양수분이 동일합니다."
+                )
+
+            st.caption(
+                "토양수분 변화는 강수 외에도 "
+                "관개, 배수, 증발산, 관측 조건의 "
+                "영향을 받을 수 있습니다."
+            )
+
+        # 최근 강수량 확인
+        st.markdown("#### 선택 날짜의 선행 강수량")
+
+        step28_selected_ts = pd.Timestamp(selected_date)
+
+        step28_rain_metrics = []
+
+        for window in [3, 7]:
+
+            window_dates = pd.date_range(
+                end=step28_selected_ts,
+                periods=window,
+                freq="D"
+            )
+
+            window_data = (
+                step28_weather
+                .set_index("date")
+                .reindex(window_dates)["rainfall_mm"]
+            )
+
+            if window_data.notna().all():
+
+                step28_rain_metrics.append(
+                    f"{window_data.sum():.1f} mm"
+                )
+
+            else:
+
+                step28_rain_metrics.append(
+                    "자료 불충분"
+                )
+
+        rc1, rc2 = st.columns(2)
+
+        rc1.metric(
+            "최근 3일 누적강수량",
+            step28_rain_metrics[0]
+        )
+
+        rc2.metric(
+            "최근 7일 누적강수량",
+            step28_rain_metrics[1]
+        )
+
+        st.caption(
+            "선택 날짜 포함 누적강수량입니다. "
+            "강수량이 비어 있는 날짜가 있으면 "
+            "합계를 표시하지 않습니다."
+        )
+        # FARM119 STEP42 rain soil AI exploratory panel
+        from farm119_rain_soil_panel import render_rain_soil_panel
+        render_rain_soil_panel(soil=soil, selected_grid=selected_grid, selected_date=selected_date)
+        # FARM119 STEP43 quality and farm coverage panel
+        from farm119_qa_farmratio_panel import render_qa_farmratio_panel
+        render_qa_farmratio_panel(soil=soil, grid=grid, ai=ai, selected_grid=selected_grid, selected_date=selected_date)
 
 st.divider()
 st.caption("FARM119 | 충남 부여군 밭 팜맵 및 NASA SMAP–Sentinel-1 3 km 자료 기반 연구 시연 · 실시간 서비스 아님")
@@ -1197,3 +1239,10 @@ button[data-baseweb="tab"][aria-selected="true"] { color: #234E3A; border-bottom
 }
 </style>
 """, unsafe_allow_html=True)
+
+# >>> FARM119 STEP45 STYLE LOADER >>>
+from pathlib import Path as _farm119_Path
+_farm119_css_path = _farm119_Path(__file__).resolve().parent / "farm119_theme.css"
+if _farm119_css_path.is_file():
+    st.markdown("<style>" + _farm119_css_path.read_text(encoding="utf-8") + "</style>", unsafe_allow_html=True)
+# <<< FARM119 STEP45 STYLE LOADER <<<

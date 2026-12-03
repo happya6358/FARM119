@@ -1,0 +1,130 @@
+# -*- coding: utf-8 -*-
+"""FARM119 STEP44: guided diagnosis -> scenario transfer within the Water tab.
+
+The labels are three independent interpretations; no real irrigation decision
+or irrigation hardware control. A 3 km satellite surface SM is not measured
+root-zone water content. The transfer uses *user assumptions* from Step41.
+"""
+
+import math
+import streamlit as st
+
+from farm119_irrigation_panel import CROP_EXAMPLES
+
+
+def _num(value):
+    try:
+        result = float(value)
+        return result if math.isfinite(result) else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _ai_label(value):
+    label = _num(value)
+    if label is None:
+        return "판정 없음", "기존 Isolation Forest 판정값이 없습니다."
+    if label == -1:
+        return "이상 패턴", "통계적 이상입니다. 수분 부족/가뭄 확정이 아닙니다."
+    if label == 1:
+        return "정상 패턴", "모델상 정상 패턴입니다. 적정 관개 상태라는 뜻은 아닙니다."
+    return "확인 필요", "예상하지 않은 AI 판정 코드입니다."
+
+
+def _qa_label(value):
+    number = _num(value)
+    if number is None or not number.is_integer() or number < 0:
+        return "확인 필요", "품질 플래그를 확인할 수 없습니다."
+    q = int(number)
+    if q & (4 | 128):
+        return "추가 검토", f"원본 QA={q}. 연구용 Bit 2·7 제외 조건에 해당합니다."
+    return "탐색적 사용", (
+        f"원본 QA={q}. 연구용 Bit 2·7 제외 조건에는 해당하지 않지만 "
+        "NASA 권장 품질을 인증하는 것은 아닙니다."
+    )
+
+
+def render_guided_flow_panel(selected_grid, selected_date, selected_crop,
+                             soil_moisture, qa, ai_label):
+    st.subheader("🌿 FARM119 · 농경지 진단에서 가상 관개까지")
+    st.caption(
+        "① 위성 관측과 AI 확인 → ② 작물별 근권 수분 관리(가정) → "
+        "③ 설정값을 아래 관개 시뮬레이션으로 전달하는 시연 흐름"
+    )
+    st.write(f"**선택:** {selected_grid} · {selected_date} · {selected_crop}")
+
+    sm = _num(soil_moisture)
+    ai_text, ai_info = _ai_label(ai_label)
+    qa_text, qa_info = _qa_label(qa)
+
+    a, b, c = st.columns(3)
+    with a:
+        st.metric("🤖 기존 AI 판정", ai_text)
+        st.caption(ai_info)
+    with b:
+        st.metric("🛰️ 위성 표층 토양수분", f"{sm:.3f} m³/m³" if sm is not None else "관측 없음")
+        st.caption("3 km 격자 대표값 · 필지 근권 실측값 아님")
+    with c:
+        st.metric("⚠️ 원본 자료 품질", qa_text)
+        st.caption(qa_info)
+
+    # Step41 widgets are evaluated before tab_water because tab_ai is first.
+    # Only use user-assumed root-zone theta to avoid silently equating satellite
+    # surface soil moisture with a measured root-zone water content.
+    zr_default, p_default, crop_ref = CROP_EXAMPLES.get(
+        str(selected_crop), (0.50, 0.50, "가정 기본값")
+    )
+    fc = _num(st.session_state.get("step41_fc", 0.30))
+    pwp = _num(st.session_state.get("step41_pwp", 0.10))
+    root_theta = _num(st.session_state.get("step41_root_theta", 0.22))
+    zr = _num(st.session_state.get(f"step41_zr_{selected_crop}", zr_default))
+    p_percent = _num(st.session_state.get(f"step41_p_{selected_crop}", round(p_default * 100)))
+
+    st.markdown("#### 💧 가정한 근권 수분 관리 상태")
+    st.caption(
+        "아래 계산은 **AI 이상 판정과 독립적**입니다. '🤖 AI 분석' 탭의 "
+        "'농경지 상태 한눈에 보기'에서 조정한 FC·PWP·가정 근권 수분·뿌리깊이·p를 읽습니다. "
+        "아직 조정하지 않았다면 시연 기본값이 적용됩니다."
+    )
+    valid = (None not in (fc, pwp, root_theta, zr, p_percent)
+             and 0 <= root_theta <= 0.8 and 0 < pwp < fc and zr > 0
+             and 0 < p_percent <= 100)
+    if valid:
+        taw = 1000 * (fc - pwp) * zr
+        raw = taw * p_percent / 100
+        dr = min(taw, max(0.0, (fc - root_theta) * zr * 1000))
+        threshold_theta = fc - (p_percent / 100) * (fc - pwp)
+        x, y, z = st.columns(3)
+        x.metric("TAW · 총 이용가능수분", f"{taw:.1f} mm")
+        y.metric("RAW · 쉽게 이용가능수분", f"{raw:.1f} mm")
+        z.metric("Dr · 가정 고갈량", f"{dr:.1f} mm")
+        if dr >= raw:
+            st.warning(f"가정 시나리오에서 관개 검토 기준 도달 (θ={root_theta:.3f}, 기준 θ={threshold_theta:.3f} m³/m³)")
+        else:
+            st.success(f"가정 시나리오에서 관개 검토 기준 미도달 (θ={root_theta:.3f}, 기준 θ={threshold_theta:.3f} m³/m³)")
+        if root_theta < pwp:
+            st.warning("가정 근권 수분이 PWP보다 낮습니다. 고갈량은 TAW 이내로 제한해 표시합니다.")
+    else:
+        st.error("가정값이 유효하지 않습니다. AI 분석 탭에서 FC>PWP 등 입력 조건을 확인해 주세요.")
+
+    # Transfer Step41 user assumptions to the widgets in the Step39 panel,
+    # which is rendered *after* this panel in the same Streamlit script run.
+    can_transfer = valid and sm is not None and 0 <= sm <= 1
+    if st.button(
+        "🚿 현재 가정값을 아래 '작물별 관개량 시나리오'에 적용",
+        type="primary", use_container_width=True,
+        disabled=not can_transfer, key="step44_apply_settings",
+    ):
+        st.session_state["step39_fc"] = round(fc, 2)
+        st.session_state["step39_pwp"] = round(pwp, 2)
+        st.session_state[f"step39_theta_{selected_grid}_{selected_date}"] = round(root_theta, 3)
+        st.session_state[f"step39_zr_{selected_crop}"] = round(zr, 2)
+        st.session_state[f"step39_p_{selected_crop}"] = int(round(p_percent / 5) * 5)
+        st.success("설정값을 복사했어요. 아래 '작물별 토양수분·관개량 시나리오'에서 가상 강수량과 면적을 변경해 보세요.")
+
+    st.caption(
+        f"작물 참고값: {crop_ref}. 여기의 AI 판정은 기존 화면의 2018년 기본 모델이며, "
+        "Model C 홀드아웃(10일) 판정은 별도 'AI 분석' 비교 패널에서 확인합니다. "
+        "Step39의 관개량은 가정한 근권 조건·강수에 의한 계산값이며 실측/권장 관개량이 아닙니다."
+    )
+    st.divider()

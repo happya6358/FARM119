@@ -1,0 +1,119 @@
+/* FARM119 · STEP45 UI · research demonstration */
+/* 실제 결과값, 그래프, 계산 및 위성자료에는 영향을 주지 않는 스타일 전용 */
+:root {
+  --farm-forest: #1D4636;
+  --farm-deep: #133629;
+  --farm-olive: #729C6A;
+  --farm-cream: #F7F8F4;
+  --farm-border: #E1E8DD;
+  --farm-text: #253B30;
+  --farm-muted: #667D70;
+}
+html, body, [class*="css"] { font-family: "Pretendard", "Noto Sans KR", "Malgun Gothic", sans-serif; }
+.stApp { background: var(--farm-cream) !important; color: var(--farm-text) !important; }
+[data-testid="stAppViewContainer"] { background: var(--farm-cream) !important; }
+.block-container {
+  max-width: 1380px !important;
+  padding-top: 1.8rem !important;
+  padding-bottom: 3rem !important;
+}
+h1, h2, h3, h4 { color: var(--farm-deep) !important; letter-spacing: -.025em; font-weight: 750; }
+h1 { font-size: clamp(1.75rem, 2.5vw, 2.5rem) !important; }
+h2 { font-size: clamp(1.3rem, 2vw, 1.7rem) !important; }
+h3 { font-size: 1.16rem !important; }
+[data-testid="stSidebar"] {
+  background: #EEF2EB !important;
+  border-right: 1px solid #DCE6D9 !important;
+}
+[data-testid="stSidebar"] [data-testid="stVerticalBlock"] { gap: .85rem; }
+[data-testid="stSidebar"] h2 { font-size: 1.38rem !important; }
+[data-testid="stMetric"] {
+  background: #FFFFFF !important;
+  border: 1px solid var(--farm-border) !important;
+  border-radius: 16px !important;
+  padding: 18px 19px !important;
+  box-shadow: 0 3px 15px rgba(29,70,54,.035) !important;
+  min-height: 120px;
+}
+[data-testid="stMetricLabel"] { color: var(--farm-muted) !important; font-size: .88rem; }
+[data-testid="stMetricValue"] { color: var(--farm-forest) !important; font-size: clamp(1.25rem, 1.8vw, 1.9rem) !important; }
+[data-testid="stMetricDelta"] { font-size: .85rem; }
+.hero {
+  background: linear-gradient(120deg, #184735, #286A52) !important;
+  border: 1px solid #2A5B47;
+  border-radius: 18px !important;
+  padding: 28px 34px !important;
+  margin-bottom: 21px !important;
+  color: #fff !important;
+  box-shadow: none !important;
+}
+.hero h1 { font-size: clamp(2rem, 3.1vw, 2.8rem) !important; color: #fff !important; margin: 0 !important; }
+.hero p { color: #DFEEE5 !important; font-size: 1.03rem !important; line-height: 1.65; }
+.hero .eyebrow { color: #C5DECD !important; }
+[data-baseweb="tab-list"] {
+  border-bottom: 1px solid #DCE6DA !important;
+  gap: 7px;
+  overflow-x: auto;
+}
+button[data-baseweb="tab"] {
+  font-family: inherit;
+  color: #596E60 !important;
+  font-weight: 650 !important;
+  padding: 12px 16px !important;
+  white-space: nowrap;
+}
+button[data-baseweb="tab"][aria-selected="true"] {
+  color: var(--farm-forest) !important;
+  border-bottom-color: var(--farm-forest) !important;
+}
+/* 입력 폼, 설명 펼치기 */
+[data-testid="stExpander"] {
+  background: #FFFFFF !important;
+  border: 1px solid var(--farm-border) !important;
+  border-radius: 13px !important;
+  overflow: hidden;
+}
+[data-testid="stExpander"] details summary { font-weight: 650; }
+[data-testid="stNumberInput"] input, [data-testid="stTextInput"] input,
+[data-baseweb="select"] > div {
+  border-radius: 10px !important;
+  border-color: #D5E1D6 !important;
+}
+.stButton button {
+  border-radius: 11px !important;
+  font-weight: 650 !important;
+  transition: background .15s ease, border-color .15s ease;
+}
+.stButton button[kind="primary"] {
+  background: #24593F !important; color: white !important; border-color: #24593F !important;
+}
+.stButton button[kind="primary"]:hover { background: #31704F !important; border-color: #31704F !important; }
+[data-testid="stAlert"] { border-radius: 12px !important; }
+[data-testid="stDataFrame"], [data-testid="stTable"] { border-radius: 10px !important; }
+[data-testid="stCaptionContainer"] { color: #6B8173 !important; }
+/* 지도와 그래프 내부 좌표, 경고 색상은 건드리지 않음: 연구표시 유지 */
+@media (max-width: 900px) {
+  .block-container { padding: 1rem .9rem 2rem !important; }
+  .hero { padding: 21px 20px !important; }
+  [data-testid="stMetric"] { padding: 14px !important; min-height: 100px; }
+  button[data-baseweb="tab"] { padding: 10px 12px !important; }
+}
+
+
+/* FARM119 STEP45-2 data readability */
+[data-testid="stDataFrame"] {
+  border: 1px solid #D9E6DC !important;
+  border-radius: 14px !important;
+  background: #FFFFFF !important;
+  box-shadow: 0 3px 18px rgba(18,68,46,.045) !important;
+  overflow: hidden;
+}
+[data-testid="stDataFrame"] [role="columnheader"] {
+  background: #EFF5EF !important;
+  color: #204D37 !important;
+  font-weight: 650 !important;
+}
+[data-testid="stDataFrame"] [role="gridcell"] {
+  font-size: .88rem !important;
+}
+[data-testid="stRadio"] label { font-weight: 550; }
