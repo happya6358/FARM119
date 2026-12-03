@@ -1,0 +1,4 @@
+﻿model,train_rows,test_rows,train_dates,test_dates,test_anomalies,test_anomaly_rate_pct
+A_baseline_date_holdout,2439,632,37,10,37,5.85
+B_seasonal_date_holdout,2439,632,37,10,80,12.66
+C_hydromet_date_holdout,2439,632,37,10,154,24.37
