@@ -320,52 +320,160 @@ def render_forecast_irrigation_panel(selected_crop="감자", selected_grid=""):
             "비가 적게 오는 조건과 비교하려면 ‘강수예보 적용 비율’을 낮춰 보세요."
         )
 
-    st.markdown("#### 📈 향후 5일 강수와 근권 수분 고갈량")
+    # STEP53: 날짜별 근권 수분 전망 (기존 수분수지 계산값을 시각화)
+    st.markdown("#### 📅 날짜별 미래 관개 결과 확인")
+    days_available = plan["date"].dt.date.tolist()
+    chosen_date = st.selectbox(
+        "확인할 예보 날짜 (내일부터 5일 이내)",
+        options=days_available,
+        format_func=lambda d: f"{d:%Y-%m-%d} ({'월화수목금토일'[d.weekday()]})",
+        key="step53_forecast_selected_day",
+    )
+    chosen_row = plan.loc[plan["date"].dt.date == chosen_date].iloc[0]
+
+    day_col1, day_col2, day_col3, day_col4 = st.columns(4)
+    day_col1.metric("예상 근권 토양수분 · 무관개", f"{chosen_row['theta_no_irrig']:.3f} m³/m³")
+    day_col2.metric("예상 근권 토양수분 · 가상 관개", f"{chosen_row['theta_planned']:.3f} m³/m³")
+    day_col3.metric("선택 날짜 시나리오 강수", f"{chosen_row['rain_mm']:.1f} mm")
+    day_col4.metric("선택 날짜 가상 물 공급량", f"{chosen_row['water_litres']:,.0f} L")
+    st.caption(
+        f"원래 예보 강수 {chosen_row['forecast_rain_mm']:.1f} mm · "
+        f"작물 증발산량 {chosen_row['etc_mm']:.1f} mm · "
+        f"가정 관개량 {chosen_row['gross_irrig_mm']:.1f} mm"
+    )
+    if float(chosen_row["net_irrig_mm"]) > 0:
+        st.info("🌱 선택 날짜의 일말 수분수지 계산에서 가상 관개가 적용되었습니다. 실제 관개 지시는 아닙니다.")
+    elif float(chosen_row["depletion_no_irrig_mm"]) >= float(summary["raw_mm"]):
+        st.warning("⚠️ 선택 날짜는 가정한 RAW 관리 기준 이상입니다. 실제 관개 필요성은 현장 확인이 필요합니다.")
+    else:
+        st.success("💧 선택 날짜는 모형상 RAW 관리 기준 미만으로 계산되었습니다. 현장 관측 결과를 의미하지 않습니다.")
+
+    st.markdown("#### 🌦️ 향후 5일 강수예보와 예상 토양수분 변화")
+    st.caption(
+        "**위:** 가정한 시나리오 강수량 — 0 mm가 위쪽, 강수량이 클수록 아래로 내려오는 강우주상도. "
+        "**아래:** 가정 근권 토양수분 — 값이 클수록 상대적으로 수분이 많은 상태. "
+        "두 자료는 같은 5일 날짜축을 사용합니다."
+    )
     chart_df = plan.copy()
-    # Five categorical days prevent repeated tick labels from continuous time axes.
     chart_df["date_label"] = chart_df["date"].dt.strftime("%m/%d")
     date_order = chart_df["date_label"].tolist()
+
     max_rain = max(10.0, math.ceil(float(chart_df["rain_mm"].max()) / 5.0) * 5)
-    rain_bar = alt.Chart(chart_df).mark_bar(color="#87C5E4", size=32).encode(
+    rain_bar = alt.Chart(chart_df).mark_bar(color="#83C4E4", size=36).encode(
         x=alt.X("date_label:N", sort=date_order,
                 axis=alt.Axis(title=None, labelAngle=0, labelOverlap=False)),
-        y=alt.Y("rain_mm:Q", scale=alt.Scale(domain=[0, max_rain], reverse=True, nice=False),
+        y=alt.Y("rain_mm:Q",
+                scale=alt.Scale(domain=[0, max_rain], reverse=True, nice=False),
                 axis=alt.Axis(title="예상 강수량 (mm)")),
-        tooltip=[alt.Tooltip("date:T", title="날짜", format="%Y-%m-%d"),
-                 alt.Tooltip("forecast_rain_mm:Q", title="원래 예보 강수(mm)", format=".1f"),
-                 alt.Tooltip("rain_mm:Q", title="시나리오 반영 강수(mm)", format=".1f")],
-    ).properties(height=138)
+        tooltip=[
+            alt.Tooltip("date:T", title="날짜", format="%Y-%m-%d"),
+            alt.Tooltip("forecast_rain_mm:Q", title="원래 예보 강수량 (mm)", format=".1f"),
+            alt.Tooltip("rain_mm:Q", title="시나리오 강수량 (mm)", format=".1f"),
+        ],
+    ).properties(height=140)
 
-    chart_long = chart_df[["date", "date_label", "depletion_no_irrig_mm", "depletion_planned_mm"]].rename(
-        columns={"depletion_no_irrig_mm": "관개 없음", "depletion_planned_mm": "가상 관개 적용"}
-    ).melt(id_vars=["date", "date_label"], var_name="구분", value_name="고갈량_mm")
-    lines = alt.Chart(chart_long).mark_line(point=True, strokeWidth=2.5).encode(
+    # 기존 모형이 계산한 theta 변수를 그대로 사용; 추가 예측 모형은 학습하지 않음.
+    soil_long = chart_df[
+        ["date", "date_label", "theta_no_irrig", "theta_planned"]
+    ].rename(columns={
+        "theta_no_irrig": "관개하지 않음",
+        "theta_planned": "가상 관개 적용",
+    }).melt(id_vars=["date", "date_label"], var_name="관리 시나리오", value_name="예상수분")
+
+    soil_lines = alt.Chart(soil_long).mark_line(point=True, strokeWidth=3).encode(
         x=alt.X("date_label:N", sort=date_order,
                 axis=alt.Axis(title="날짜", labelAngle=0, labelOverlap=False)),
-        y=alt.Y("고갈량_mm:Q", scale=alt.Scale(domain=[0, summary["taw_mm"]]),
-                axis=alt.Axis(title="근권 고갈량 (mm)")),
-        color=alt.Color("구분:N", scale=alt.Scale(domain=["관개 없음", "가상 관개 적용"],
-                                               range=["#C76E53", "#1D7557"])),
-        tooltip=[alt.Tooltip("date:T", title="날짜", format="%Y-%m-%d"),
-                 alt.Tooltip("구분:N"), alt.Tooltip("고갈량_mm:Q", format=".1f")],
+        y=alt.Y("예상수분:Q",
+                scale=alt.Scale(domain=[float(pwp), float(fc)], nice=False),
+                axis=alt.Axis(title="가정 근권 토양수분 (m³/m³)", format=".2f")),
+        color=alt.Color(
+            "관리 시나리오:N",
+            scale=alt.Scale(domain=["관개하지 않음", "가상 관개 적용"],
+                            range=["#D47754", "#187C5C"]),
+            legend=alt.Legend(title="관리 시나리오", orient="bottom"),
+        ),
+        tooltip=[
+            alt.Tooltip("date:T", title="날짜", format="%Y-%m-%d"),
+            alt.Tooltip("관리 시나리오:N"),
+            alt.Tooltip("예상수분:Q", title="가정 토양수분", format=".3f"),
+        ],
     )
-    raw_line = alt.Chart(pd.DataFrame({"raw": [summary["raw_mm"]]})).mark_rule(
-        color="#C39A2B", strokeDash=[5, 4]
-    ).encode(y="raw:Q")
-    bottom_plot = alt.layer(lines, raw_line).properties(height=250)
-    st.altair_chart(alt.vconcat(rain_bar, bottom_plot, spacing=9).resolve_scale(x="shared"),
-                    use_container_width=True)
-    st.caption("위: 시나리오 반영 강수량은 0 mm가 위쪽인 역축 강우주상도. 아래: 고갈량이 커질수록 근권이 건조한 것으로 가정하며, 점선은 RAW 기준입니다.")
+    # RAW를 토양수분 기준으로 환산: theta_RAW = FC - RAW/(1000*Zr)
+    theta_raw = float(fc) - float(summary["raw_mm"]) / (1000.0 * float(zr))
+    management_line = alt.Chart(pd.DataFrame({"theta_raw": [theta_raw]})).mark_rule(
+        strokeDash=[6, 4], color="#C49C37", strokeWidth=2
+    ).encode(y="theta_raw:Q")
+    soil_plot = alt.layer(soil_lines, management_line).properties(height=265)
+    st.altair_chart(
+        alt.vconcat(rain_bar, soil_plot, spacing=12).resolve_scale(x="shared"),
+        use_container_width=True,
+    )
+    st.caption(
+        f"🟠 관개하지 않음  |  🟢 가상 관개 적용  |  "
+        f"🟡 관리 기준(점선): 약 {theta_raw:.3f} m³/m³ · "
+        "관리 기준은 설정한 FC·PWP·뿌리깊이·p로 계산한 가정값입니다."
+    )
+    st.info(
+        "ℹ️ 미래 토양수분은 기상예보와 **사용자가 입력한 초기 근권 수분**으로 수분수지 계산을 수행한 결과입니다. "
+        "2018년 위성 관측값을 현재·미래의 실측값으로 사용한 결과가 아닙니다."
+    )
+
+    with st.expander("🔬 상세 수문학 분석 · 근권 수분 고갈량(Dr)과 RAW", expanded=False):
+        st.markdown(
+            "**근권 수분 고갈량(Dr)**은 포장용수량에 비해 뿌리 영역에서 부족한 수분의 두께(mm)입니다. "
+            "**값이 작을수록 수분이 충분**하고, **값이 클수록 건조**합니다. "
+            "점선 RAW는 작물이 수분 스트레스를 받을 가능성을 검토하기 위한 가정 관리 기준입니다."
+        )
+        d1, d2, d3 = st.columns(3)
+        d1.metric("선택 날짜 · 무관개 Dr", f"{chosen_row['depletion_no_irrig_mm']:.1f} mm")
+        d2.metric("선택 날짜 · 계획 후 Dr", f"{chosen_row['depletion_planned_mm']:.1f} mm")
+        d3.metric("RAW 관리 기준", f"{summary['raw_mm']:.1f} mm")
+        dr_long = chart_df[
+            ["date", "date_label", "depletion_no_irrig_mm", "depletion_planned_mm"]
+        ].rename(columns={
+            "depletion_no_irrig_mm": "관개하지 않음",
+            "depletion_planned_mm": "가상 관개 적용",
+        }).melt(id_vars=["date", "date_label"], var_name="관리 시나리오", value_name="고갈량")
+        dr_lines = alt.Chart(dr_long).mark_line(point=True, strokeWidth=2.6).encode(
+            x=alt.X("date_label:N", sort=date_order,
+                    axis=alt.Axis(title="날짜", labelAngle=0, labelOverlap=False)),
+            y=alt.Y("고갈량:Q", scale=alt.Scale(domain=[0, summary["taw_mm"]]),
+                    axis=alt.Axis(title="근권 수분 고갈량 Dr (mm)")),
+            color=alt.Color(
+                "관리 시나리오:N",
+                scale=alt.Scale(domain=["관개하지 않음", "가상 관개 적용"],
+                                range=["#D47754", "#187C5C"]),
+                legend=alt.Legend(title="관리 시나리오", orient="bottom"),
+            ),
+            tooltip=[
+                alt.Tooltip("date:T", title="날짜", format="%Y-%m-%d"),
+                alt.Tooltip("관리 시나리오:N"),
+                alt.Tooltip("고갈량:Q", title="근권 고갈량 (mm)", format=".1f"),
+            ],
+        )
+        raw_rule = alt.Chart(pd.DataFrame({"raw": [summary["raw_mm"]]})).mark_rule(
+            strokeDash=[6, 4], color="#C49C37", strokeWidth=2
+        ).encode(y="raw:Q")
+        st.altair_chart(alt.layer(dr_lines, raw_rule).properties(height=220),
+                        use_container_width=True)
+        st.caption(
+            "산식: Dr = 1000 × (FC − 가정 근권 토양수분) × Zr. "
+            "당일 강수·증발산을 먼저 반영한 뒤 가상 관개 여부를 판정하는 일말 모형입니다."
+        )
 
     st.markdown("#### 📅 날짜별 가상 관개 일정")
-    view = plan[["date", "forecast_rain_mm", "rain_mm", "eto_mm", "etc_mm", "depletion_no_irrig_mm",
+    view = plan[["date", "forecast_rain_mm", "rain_mm", "eto_mm", "etc_mm",
+                 "theta_no_irrig", "theta_planned", "depletion_no_irrig_mm",
                  "depletion_planned_mm", "gross_irrig_mm", "water_litres", "action"]].copy()
     view["date"] = view["date"].dt.strftime("%m-%d")
-    view.columns = ["날짜", "원래 예보 강수(mm)", "시나리오 강수(mm)", "ET₀(mm)", "ETc(mm)", "무관개 고갈(mm)",
-                    "계획 후 고갈(mm)", "가상 공급량(mm)", "가상 물 사용량(L)", "판정"]
+    view.columns = ["날짜", "원래 예보 강수(mm)", "시나리오 강수(mm)", "ET₀(mm)", "ETc(mm)",
+                    "예상 토양수분·무관개(m³/m³)", "예상 토양수분·계획(m³/m³)",
+                    "무관개 고갈(mm)", "계획 후 고갈(mm)", "가상 공급량(mm)", "가상 물 사용량(L)", "판정"]
     for col in ("원래 예보 강수(mm)", "시나리오 강수(mm)", "ET₀(mm)", "ETc(mm)", "무관개 고갈(mm)",
                 "계획 후 고갈(mm)", "가상 공급량(mm)"):
         view[col] = view[col].round(1)
+    for col in ("예상 토양수분·무관개(m³/m³)", "예상 토양수분·계획(m³/m³)"):
+        view[col] = view[col].round(3)
     view["가상 물 사용량(L)"] = view["가상 물 사용량(L)"].round(0).astype(int)
     st.dataframe(view, use_container_width=True, hide_index=True)
     st.download_button("📥 5일 관개 시나리오 CSV", plan.to_csv(index=False).encode("utf-8-sig"),
