@@ -513,8 +513,8 @@ with tab_water:
     )
 
 
-with tab_data:
- # FARM119 STEP 51-2: 미래 관개 플래너
+
+# FARM119 STEP 51-2: 미래 관개 플래너
 
 with tab_forecast:
     from farm119_forecast_irrigation_panel import render_forecast_irrigation_panel
@@ -523,6 +523,10 @@ with tab_forecast:
         selected_crop=selected_crop,
         selected_grid=selected_grid
     )
+
+
+with tab_data:
+    # FARM119 STEP45-2 UNIFIED DATA VIEW
     # FARM119 STEP45-2 UNIFIED DATA VIEW
     _farm119_data_mode = st.radio(
         '분석 화면', ['📈 통합 분석', '🔬 상세 연구자료'],
