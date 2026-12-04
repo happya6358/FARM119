@@ -142,40 +142,95 @@ def render_unified_data_panel(soil, selected_grid, selected_date=None):
     else:
         st.caption("강수량: NASA POWER PRECTOTCORR (광역 보조자료, LST 날짜). 기상청 지점 실측값과 같지 않습니다.")
 
-    # Single chart with two quantitative axes; the rainfall bars are background.
+    # FARM119 hydrology-style hyetograph: rainfall on top with an INVERTED Y axis.
+    # 0 mm is at the TOP, and bars extend DOWN as rainfall increases.
+    # Soil moisture stays on a separate, normally oriented Y axis below.
     import altair as alt
-    x = alt.X("date:T", title="관측 날짜", axis=alt.Axis(format="%m/%d", labelAngle=0))
-    rain_bars = alt.Chart(rv).mark_bar(color="#9BC8DC", opacity=0.45).encode(
-        x=x,
-        y=alt.Y("rainfall_mm:Q", title="일강수량 (mm)", axis=alt.Axis(orient="right", titleColor="#4C8CA7")),
-        tooltip=[alt.Tooltip("date:T", title="강수 날짜", format="%Y-%m-%d"),
-                 alt.Tooltip("rainfall_mm:Q", title="강수량 (mm)", format=".1f")]
+
+    # Shared date scale; show date labels on the bottom panel only.
+    x_rain = alt.X(
+        "date:T", title=None,
+        axis=alt.Axis(format="%m/%d", labels=False, ticks=False, grid=False, title=None),
     )
-    soil_line = alt.Chart(ov).mark_line(color="#136746", point=True, strokeWidth=2.6).encode(
-        x=x,
-        y=alt.Y("soil_moisture:Q", title="표층 토양수분 (m³/m³)", scale=alt.Scale(zero=False),
-                axis=alt.Axis(orient="left", titleColor="#136746")),
-        tooltip=[alt.Tooltip("date:T", title="위성 관측일", format="%Y-%m-%d"),
-                 alt.Tooltip("soil_moisture:Q", title="토양수분 (m³/m³)", format=".3f"),
-                 alt.Tooltip("AI 상태:N", title="Model C 평가")]
+    x_soil = alt.X(
+        "date:T", title="관측 날짜",
+        axis=alt.Axis(format="%m/%d", labelAngle=0, tickCount=12),
     )
+
+    valid_rain = pd.to_numeric(rv["rainfall_mm"], errors="coerce")
+    peak_rain = valid_rain.max()
+    rain_ceiling = (
+        max(10.0, float(np.ceil(float(peak_rain) / 10.0) * 10.0))
+        if pd.notna(peak_rain) else 10.0
+    )
+    rain_bars = (
+        alt.Chart(rv)
+        .mark_bar(color="#82B9D6", opacity=0.85, size=3)
+        .encode(
+            x=x_rain,
+            y=alt.Y(
+                "rainfall_mm:Q",
+                title="일강수량 (mm) · 역축",
+                scale=alt.Scale(domain=[0, rain_ceiling], reverse=True, nice=False),
+                axis=alt.Axis(orient="left", titleColor="#4A91B7", tickCount=5),
+            ),
+            tooltip=[
+                alt.Tooltip("date:T", title="강수 날짜", format="%Y-%m-%d"),
+                alt.Tooltip("rainfall_mm:Q", title="일강수량 (mm)", format=".2f"),
+            ],
+        )
+        .properties(height=145)
+    )
+
+    soil_line = alt.Chart(ov).mark_line(
+        color="#136746", point=True, strokeWidth=2.6
+    ).encode(
+        x=x_soil,
+        y=alt.Y(
+            "soil_moisture:Q", title="표층 토양수분 (m³/m³)",
+            scale=alt.Scale(zero=False),
+            axis=alt.Axis(orient="left", titleColor="#136746"),
+        ),
+        tooltip=[
+            alt.Tooltip("date:T", title="위성 관측일", format="%Y-%m-%d"),
+            alt.Tooltip("soil_moisture:Q", title="토양수분 (m³/m³)", format=".3f"),
+            alt.Tooltip("AI 상태:N", title="Model C 평가"),
+        ],
+    )
+
     anomalous = ov.loc[ov["hydromet_label"].eq(-1)]
     soil_plot = soil_line
     if not anomalous.empty:
-        dots = alt.Chart(anomalous).mark_point(shape="circle", size=180, filled=False,
-                                              stroke="#D6653B", strokeWidth=2.7).encode(
-            x=x,
+        dots = alt.Chart(anomalous).mark_point(
+            shape="circle", size=180, filled=False,
+            stroke="#D6653B", strokeWidth=2.7,
+        ).encode(
+            x=x_soil,
             y=alt.Y("soil_moisture:Q", scale=alt.Scale(zero=False)),
-            tooltip=[alt.Tooltip("date:T", title="위성 관측일", format="%Y-%m-%d"),
-                     alt.Tooltip("AI 상태:N", title="Model C 판정")]
+            tooltip=[
+                alt.Tooltip("date:T", title="위성 관측일", format="%Y-%m-%d"),
+                alt.Tooltip("AI 상태:N", title="Model C 판정"),
+            ],
         )
-        # Keep anomaly circles on the SAME soil-moisture Y axis.
         soil_plot = alt.layer(soil_line, dots)
-    # Rain and soil have different units, and therefore separate Y axes.
-    plot = alt.layer(rain_bars, soil_plot).resolve_scale(y="independent").properties(height=370)
+
+    # Vertical composition keeps the time axis aligned but avoids overlapping
+    # soil-moisture and precipitation measurements (different units).
+    plot = alt.vconcat(
+        rain_bars,
+        soil_plot.properties(height=260),
+        spacing=8,
+    ).resolve_scale(x="shared")
     st.altair_chart(plot, use_container_width=True)
-    st.caption("● 녹색: 위성 토양수분(실제 관측일만 선으로 연결), ▥ 파랑: 일별 강수량, ◯ 주황 테두리: Model C 이상 패턴(평가 날짜만). 두 축의 단위가 다릅니다.")
-    st.caption("선으로 연결한 구간은 **일별 관측이나 보간값을 의미하지 않습니다.** 강수와 토양수분의 관계는 관측 간격 때문에 인과관계로 단정할 수 없습니다.")
+    st.caption(
+        "🌧️ 위쪽 파란 막대: 일강수량(역축, 0 mm가 위쪽이며 아래로 길어짐) · "
+        "💧 아래쪽 녹색 선: 위성 토양수분 · "
+        "주황 테두리: Model C 이상 패턴(평가일만)."
+    )
+    st.caption(
+        "토양수분 점 사이 선은 관측일을 이은 것으로, 일별 관측이나 보간값이 아닙니다. "
+        "강수와 토양수분의 동시 변화만으로 인과관계를 단정할 수 없습니다."
+    )
 
     # POWER 3/7 day precipitation: complete preceding local-solar days.
     p = power.set_index("date")["rainfall_mm"].sort_index().asfreq("D")
