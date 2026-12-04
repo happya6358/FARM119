@@ -148,7 +148,16 @@ if removed_duplicates:
     st.warning(f"웹 표시를 위해 동일 날짜·격자 중복 {removed_duplicates}행을 임시 제외했습니다. 공식 분석에는 일별 대표 관측 CSV를 사용하세요.")
 st.caption("⚠️ NASA 품질 미충족 관측이 포함된 탐색적 분석입니다. 3 km 격자값을 개별 밭의 실제 수분이나 실시간 값으로 해석하지 마세요.")
 
-tab_map, tab_ai, tab_crop, tab_water, tab_data = st.tabs(["🗺️ 농경지 지도", '🧠 AI 분석', "🌾 작물 가이드", "🚿 가상 관개", "📊 데이터 분석"])
+tab_map, tab_ai, tab_crop, tab_water, tab_forecast, tab_data = st.tabs(
+    [
+        "🗺️ 농경지 지도",
+        "🧠 AI 분석",
+        "🌾 작물 가이드",
+        "🚿 가상 관개",
+        "🌦️ 미래 관개",
+        "📊 데이터 분석",
+    ]
+)
 
 with tab_map:
     st.subheader("부여군 3 km 토양수분 분포")
@@ -505,6 +514,15 @@ with tab_water:
 
 
 with tab_data:
+ # FARM119 STEP 51-2: 미래 관개 플래너
+
+with tab_forecast:
+    from farm119_forecast_irrigation_panel import render_forecast_irrigation_panel
+
+    render_forecast_irrigation_panel(
+        selected_crop=selected_crop,
+        selected_grid=selected_grid
+    )
     # FARM119 STEP45-2 UNIFIED DATA VIEW
     _farm119_data_mode = st.radio(
         '분석 화면', ['📈 통합 분석', '🔬 상세 연구자료'],
