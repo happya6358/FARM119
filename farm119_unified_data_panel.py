@@ -127,14 +127,9 @@ def render_unified_data_panel(soil, selected_grid, selected_date=None):
         obs = obs.merge(m, on="date", how="left", validate="one_to_one")
     else:
         obs["hydromet_label"] = np.nan
-   obs["AI 상태"] = (
-    obs["hydromet_label"]
-    .map({
-        -1: "이상 탐지",
-         1: "이상 미탐지"
-    })
-    .fillna("AI 판정 없음")
-)
+
+    obs["AI 상태"] = obs["hydromet_label"].map({-1: "이상 탐지", 1: "이상 미탐지"}).fillna("AI 판정 없음")
+
     ov = obs.loc[obs["date"].between(start, end)].copy()
 
     c1, c2, c3 = st.columns(3)
