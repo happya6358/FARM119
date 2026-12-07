@@ -1268,15 +1268,29 @@ if _banner_path.is_file():
     st.markdown(f"""
 <style>
 .stApp .hero {{
-    background: linear-gradient(90deg, #063728 0%, #063728 30%, transparent 64%),
-                url('data:image/png;base64,{_banner_image}') right center / auto 100% no-repeat,
-                #063728 !important;
+    background: #063728 !important;
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
     min-height: 218px;
     box-sizing: border-box;
 }}
+.stApp .hero::before {{
+    content: "";
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: auto;
+    aspect-ratio: 2098 / 749;
+    max-width: 100%;
+    z-index: -1;
+    pointer-events: none;
+    background: url('data:image/png;base64,{_banner_image}') right center / cover no-repeat;
+    -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 35%);
+    mask-image: linear-gradient(90deg, transparent 0%, #000 35%);
+}}
 .stApp .hero p, .stApp .hero .eyebrow {{ color: white; text-shadow: 0 1px 4px #08291f; }}
 @media (max-width: 760px) {{
-    .stApp .hero {{ background-blend-mode: normal, soft-light; }}
+    .stApp .hero::before {{ opacity: .36; }}
 }}
 </style>
 """, unsafe_allow_html=True)
