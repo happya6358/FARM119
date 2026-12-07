@@ -6,6 +6,7 @@
 from pathlib import Path
 import pandas as pd
 import streamlit as st
+from farm119_chart_style import comparison_bars
 
 ROOT = Path(__file__).resolve().parent
 RESULT_DIR = ROOT / "output" / "research_v2"
@@ -100,7 +101,7 @@ def render_ai_comparison_panel(selected_grid=None, selected_date=None):
         "모델": list(count_by_model),
         "이상탐지(개)": list(count_by_model.values()),
     }).set_index("모델")
-    st.bar_chart(chart, height=245)
+    comparison_bars(chart, "이상탐지 건수 (개)", ",.0f")
 
     # 정확히 동일한 평가 관측행에서 Model B vs C 비교
     b = df["seasonal_label"].eq(-1)
@@ -192,3 +193,4 @@ def render_ai_comparison_panel(selected_grid=None, selected_date=None):
             file_name="FARM119_AI_ABC_heldout_2018.csv",
             mime="text/csv", key="farm119_step40_download"
         )
+

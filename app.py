@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 import geopandas as gpd
 import streamlit as st
+from farm119_chart_style import comparison_bars
 from branca.colormap import linear
 from streamlit_folium import st_folium
 
@@ -429,11 +430,7 @@ with tab_water:
                 ]
             })
 
-            st.bar_chart(
-                comparison.set_index("시나리오"),
-                y="토양수분",
-                y_label="체적토양수분 (m³/m³)"
-            )
+            comparison_bars(comparison.set_index("시나리오"), "체적토양수분 (m³/m³)", ".3f")
 
             st.markdown("#### 시뮬레이션 결과")
 

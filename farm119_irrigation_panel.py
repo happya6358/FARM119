@@ -10,6 +10,7 @@ import math
 
 import pandas as pd
 import streamlit as st
+from farm119_chart_style import comparison_bars
 
 # Examples based on FAO-56 Table 22, not local field measurements. For Korean
 # hot pepper we provisionally refer to the FAO sweet-pepper entry.
@@ -125,7 +126,7 @@ def render_irrigation_panel(initial_sm, selected_crop, selected_date, selected_g
     t2.metric("강수 반영 가상 관개량", f"{after_gross:.1f} mm")
     t3.metric("시나리오상 관개량 차이", f"{difference:.1f} mm", delta=f"{savings_pct:.1f}% (가정)")
     st.caption(f"가정 면적 {int(field_area):,} m² 적용 시, 관개 공급량 차이 ≈ {difference*field_area/1000.0:.1f} m³ (계산상 값)")
-    st.bar_chart(pd.DataFrame({"관개량(mm)": [baseline_gross, after_gross]}, index=["강수 고려 전", "가상 강수 고려 후"]))
+    comparison_bars(pd.DataFrame({"관개량(mm)": [baseline_gross, after_gross]}, index=["강수 고려 전", "가상 강수 고려 후"]), "가상 관개량 (mm)", ".1f")
 
     with st.expander("📖 계산 기준과 한계 확인"):
         st.markdown(
@@ -140,3 +141,4 @@ def render_irrigation_panel(initial_sm, selected_crop, selected_date, selected_g
             "이 화면은 3 km 표층 위성 토양수분을 근권 수분으로 가정해 계산하므로 실제 생육·절수량·관개시점의 검증 결과가 아닙니다. "
             "강수 예보, 일별 증발산·배수·유출, 토양도, 생육단계는 반영하지 않았습니다."
         )
+
