@@ -118,7 +118,7 @@ with st.sidebar:
     map_view = st.radio("🗺️ 지도 범위", ["부여군 확대", "대한민국 전체"], horizontal=False)
     map_mode = st.radio("🎨 지도 표시", ["토양수분", "AI 관측 패턴"])
     st.markdown("---")
-    st.caption(f"위성자료: SMAP–Sentinel-1 3 km\n\n기준: 2018년 과거 관측자료\n\n자료: {source_file}")
+    st.caption("위성자료: SMAP–Sentinel-1 3 km\n\n기준: 2018년 과거 관측자료")
 
 soil_day = soil.loc[soil["date"].dt.date == selected_date].copy()
 ai_day = ai.loc[ai["date"].dt.date == selected_date].copy() if not ai.empty else ai.copy()
@@ -146,7 +146,7 @@ c4.metric("평소와 다른 격자", f"{int((ai_day['anomaly_label']==-1).sum())
 
 if removed_duplicates:
     st.warning(f"웹 표시를 위해 동일 날짜·격자 중복 {removed_duplicates}행을 임시 제외했습니다. 공식 분석에는 일별 대표 관측 CSV를 사용하세요.")
-st.caption("⚠️ NASA 품질 미충족 관측이 포함된 탐색적 분석입니다. 3 km 격자값을 개별 밭의 실제 수분이나 실시간 값으로 해석하지 마세요.")
+st.caption("2018년 위성 관측자료 기반의 연구용 분석입니다. 일부 품질 제한 자료가 포함되며 필지 실측값과 다를 수 있습니다.")
 
 tab_map, tab_ai, tab_crop, tab_water, tab_forecast, tab_data = st.tabs(['🗺️ 농경지 지도', '🧠 AI 분석', '🌾 작물 가이드', '🚿 가상 관개', '🌦️ 미래 관개', '📊 데이터 분석'])
 
@@ -185,8 +185,10 @@ with tab_map:
     if map_view == "부여군 확대":
         b = grid.total_bounds
         m.fit_bounds([[b[1], b[0]], [b[3], b[2]]])
-    else:
-        st.caption("전국 보기에서는 부여군이 작게 표시됩니다. 부여군 확대를 선택하면 격자를 자세히 볼 수 있습니다.")
+    if map_view == "부여군 확대":
+        b = grid.total_bounds
+        m.fit_bounds([[b[1], b[0]], [b[3], b[2]]])
+    if map_mode == "AI 관측 패턴":
     if map_mode == "AI 관측 패턴":
         st.caption("한 칸은 약 3 km × 3 km입니다. 색은 선택한 관측일의 AI 분석 결과를 보여줍니다.")
         items = [("#36ad77", "평소와 비슷"), ("#f97316", "평소와 다름"), ("#cbd5d1", "분석 결과 없음")]
@@ -252,8 +254,8 @@ with tab_ai:
             score = a["anomaly_score"]
             if pd.notna(score):
                 st.metric("관측 패턴 점수", f"{score:.4g}")
-                st.caption("0 미만 · 평소와 다름 ｜ 0 이상 · 평소와 비슷. 점수가 낮을수록 드문 관측 패턴입니다. 작물에 가장 좋은 점수는 따로 없습니다.")
-    st.info("이 점수는 관측 패턴의 차이를 보여줍니다. 가뭄이나 물을 줄 시점은 현장 수분 상태를 함께 살펴야 합니다.")
+                st.caption("0 미만 · 평소와 다름 ｜ 0 이상 · 평소와 비슷. 점수가 낮을수록 드문 관측 패턴입니다.")
+    st.info("AI 판정은 가뭄이나 관개 필요 여부를 직접 의미하지 않습니다.")
     # FARM119 STEP40 model A/B/C holdout panel
     from farm119_ai_comparison_panel import render_ai_comparison_panel
     render_ai_comparison_panel(selected_grid=selected_grid, selected_date=selected_date)
@@ -272,7 +274,7 @@ with tab_crop:
     st.info(f"**대략적 재배 시기(중부 노지 예시)**: {season}")
     st.write(f"**수분 관리 관찰 포인트:** {note}")
     st.write("작물별 적정 체적토양수분은 토양의 포장용수량·영구위조점, 뿌리깊이, 생육단계에 따라 달라집니다.")
-    st.caption("재배 시기는 품종·기상·재배형태에 따라 다릅니다. 여기에는 검증되지 않은 작물별 토양수분 수치를 입력하지 않았습니다.")
+    st.caption("재배 시기는 품종·기상·재배형태에 따라 다릅니다.")
 
 with tab_water:
     # FARM119 STEP44 linked diagnosis-to-irrigation demo
@@ -355,7 +357,7 @@ with tab_water:
                     st.success("계산상 기준 충족")
                 else:
                     st.warning("계산상 기준 미달")
-    st.warning("위성 격자의 표층 토양수분을 가정한 토양층 전체에 동일하게 적용하는 단순 시연입니다. 침투·증발산·배수 등을 반영하지 않으며 실제 관개 권고가 아닙니다.")
+    st.warning("위성 표층 수분을 활용한 단순 관개 시연입니다. 침투·증발산·배수는 반영하지 않으며 실제 관개 권고가 아닙니다.")
     # FARM119 STEP28 RAIN IRRIGATION
 
     st.divider()
@@ -364,11 +366,7 @@ with tab_water:
         "### 강수량을 고려한 가상 관개 시나리오"
     )
 
-    st.caption(
-        "앞으로 내릴 비의 양을 가정하여 "
-        "관개 전후 토양수분을 비교합니다."
-    )
-
+  
     st.info(
         "예상 강수량은 기상청 예보가 아니라 "
         "사용자가 직접 설정하는 가상 조건입니다."
