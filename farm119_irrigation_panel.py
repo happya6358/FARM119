@@ -89,10 +89,10 @@ def render_irrigation_panel(initial_sm, selected_crop, selected_date, selected_g
         st.info("초기 수분이 FC보다 높아 계산상 뿌리층 수분 부족분을 0으로 둡니다.")
 
     m1, m2, m3, m4 = st.columns(4)
-    m1.metric("총 이용가능수분 TAW", f"{taw:.1f} mm")
-    m2.metric("쉽게 이용가능수분 RAW", f"{raw:.1f} mm")
-    m3.metric("뿌리층 물 부족량 Dr", f"{depletion:.1f} mm")
-    m4.metric("관리 기준 수분", f"{theta_trigger:.3f} m³/m³")
+    m1.metric("총 이용가능수분(TAW)", f"{taw:.1f} mm")
+    m2.metric("쉽게 이용가능수분(RAW)", f"{raw:.1f} mm")
+    m3.metric("뿌리층 물 부족량(Dr)", f"{depletion:.1f} mm")
+    m4.metric("관리 기준 토양수분", f"{theta_trigger:.3f} m³/m³")
     if trigger:
         st.warning("계산상 Dr ≥ RAW: 관개 검토 조건")
     else:
