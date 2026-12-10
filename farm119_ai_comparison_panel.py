@@ -94,13 +94,28 @@ def render_ai_comparison_panel(selected_grid=None, selected_date=None):
         for name, col in LABEL_COLS.items()
     }
     cols = st.columns(3)
+
     for col_ui, (name, number) in zip(cols, count_by_model.items()):
         with col_ui:
-            st.metric(name, f"{number:,}개", f"평가 레코드의 {number / count * 100:.2f}%", delta_color="off")
+            st.metric(name, f"{number:,}개")
+            st.caption(
+                f"🟠 평소와 다른 관측 비율: **{number / count * 100:.2f}%**"
+            )
+
     st.caption(
-        "Model A: 토양수분·격자 기준 편차 등 / Model B: 계절성 기준 편차 / "
-        "Model C: B의 변수 + NASA POWER 선행강수량. "
-        "**탐지 건수가 많다는 것이 정확도가 높다는 뜻은 아닙니다.**"
+        "Model A: 토양수분·격자 기준 편차 등 / "
+        "Model B: 계절성 기준 편차 / "
+        "Model C: B의 변수 + NASA POWER 선행강수량"
+    )
+
+    st.info(
+        "📊 **결과 해석**\n\n"
+        "전체 평가자료 중 각 모델이 '평소와 다름'으로 "
+        "판정한 비율입니다. 비율이 높을수록 평소와 다른 "
+        "패턴으로 판정한 관측자료가 많다는 의미이며, "
+        "모델의 정확도가 높다는 뜻은 아닙니다.\n\n"
+        "※ 관측자료 1건은 특정 관측일의 3 km 격자 "
+        "하나에 해당합니다."
     )
 
     chart = pd.DataFrame({
