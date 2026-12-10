@@ -64,10 +64,12 @@ def render_guided_flow_panel(selected_grid, selected_date, selected_crop,
     with b:
         st.metric("🛰️ 위성 표층 토양수분", f"{sm:.3f} m³/m³" if sm is not None else "관측 없음")
         st.caption("3 km 격자 대표값 · 필지 근권 실측값 아님")
-    with c:
-        st.metric("⚠️ 원본 자료 품질", qa_text)
-        st.caption(qa_info)
+        with c:
+        st.metric("⚠️ 자료 품질", qa_text)
+        st.caption("세부 내용은 아래 품질 정보에서 확인")
 
+    with st.expander("🔍 원본 위성자료 품질 정보", expanded=False):
+        st.write(qa_info)
     # Step41 widgets are evaluated before tab_water because tab_ai is first.
     # Only use user-assumed root-zone theta to avoid silently equating satellite
     # surface soil moisture with a measured root-zone water content.
@@ -82,9 +84,7 @@ def render_guided_flow_panel(selected_grid, selected_date, selected_crop,
 
     st.markdown("#### 💧 설정한 뿌리층 수분 관리 상태")
     st.caption(
-        "아래 계산은 **AI 관측 패턴 판정과 독립적**입니다. '🤖 AI 분석' 탭의 "
-        "'농경지 상태 한눈에 보기'에서 조정한 FC·PWP·뿌리층 수분·뿌리깊이·p를 읽습니다. "
-        "아직 조정하지 않았다면 시연 기본값이 적용됩니다."
+        "AI 판정과 별도로, 설정한 토양·작물 조건을 이용해 수분 상태를 계산합니다."
     )
     valid = (None not in (fc, pwp, root_theta, zr, p_percent)
              and 0 <= root_theta <= 0.8 and 0 < pwp < fc and zr > 0
@@ -122,9 +122,8 @@ def render_guided_flow_panel(selected_grid, selected_date, selected_crop,
         st.session_state[f"step39_p_{selected_crop}"] = int(round(p_percent / 5) * 5)
         st.success("설정값을 복사했어요. 아래 '작물별 토양수분·관개량 시나리오'에서 가상 강수량과 면적을 변경해 보세요.")
 
-    st.caption(
-        f"작물 참고값: {crop_ref}. 여기의 AI 판정은 기존 화면의 2018년 기본 모델이며, "
-        "Model C 홀드아웃(10일) 판정은 별도 'AI 분석' 비교 패널에서 확인합니다. "
-        "Step39의 관개량은 설정한 뿌리층 조건·강수에 의한 계산값이며 실측/권장 관개량이 아닙니다."
+       st.caption(
+        f"작물 참고값: {crop_ref}. "
+        "AI 모델별 판정 결과는 AI 분석 탭에서 확인할 수 있습니다."
     )
     st.divider()
