@@ -228,9 +228,18 @@ with tab_ai:
         st.info("이 날짜의 AI 분석 결과가 없습니다.")
     else:
         a1, a2, a3 = st.columns(3)
-        a1.metric("평소와 비슷", int((ai_day['anomaly_label'] == 1).sum()))
-        a2.metric("평소와 다름", int((ai_day['anomaly_label'] == -1).sum()))
-        a3.metric("분석 격자 수", ai_day["grid_id"].nunique())
+      
+        
+        a1.metric("평소와 비슷", f"{int((ai_day['anomaly_label'] == 1).sum())}개")
+        a2.metric("평소와 다름", f"{int((ai_day['anomaly_label'] == -1).sum())}개")
+        a3.metric("분석 격자 수", f"{ai_day['grid_id'].nunique()}개")
+
+        st.caption(
+            "선택한 관측일의 AI 분석 결과입니다. "
+            "평소와 비슷은 학습 자료에서 흔히 나타난 관측 패턴, "
+            "평소와 다름은 상대적으로 드문 관측 패턴을 의미합니다."
+        )
+
         matched = ai_day.loc[ai_day["grid_id"] == selected_grid]
         if matched.empty or matched.iloc[0]['anomaly_label'] not in (-1, 1):
             st.info(f"{selected_grid}의 해당 날짜 AI 결과가 없습니다.")
