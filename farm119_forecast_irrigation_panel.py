@@ -185,9 +185,7 @@ def render_forecast_irrigation_panel(selected_crop="감자", selected_grid=""):
 
     st.markdown("### 🌦️ 5일 미래 관개 플래너")
     st.caption(
-        "선택한 기상자료와 시작 수분으로 앞으로 5일간 뿌리층에 남을 물을 계산합니다. "
-        "현재 실측 뿌리층 토양수분이나 2018년 위성값을 미래의 관측값으로 사용하지 않습니다. "
-        "실제 관개 지시·자동제어 기능은 없습니다."
+        "선택한 기상자료와 초기 뿌리층 수분을 이용한 5일 수분 모의 기능입니다."
     )
     mode = st.radio(
         "기상자료 모드", ["🌤️ 최신 기상예보", "🧪 시연용 예시 데이터"],
@@ -427,9 +425,8 @@ def render_forecast_irrigation_panel(selected_crop="감자", selected_grid=""):
         f"🟡 관리 기준(점선): 약 {theta_raw:.3f} m³/m³ · "
         "관리 기준은 설정한 FC·PWP·뿌리깊이·p로 계산한 설정값입니다."
     )
-    st.info(
-        "ℹ️ 미래 토양수분은 기상예보와 **사용자가 입력한 초기 뿌리층 수분**으로 수분수지 계산을 수행한 결과입니다. "
-        "2018년 위성 관측값을 현재·미래의 실측값으로 사용한 결과가 아닙니다."
+    st.caption(
+        "미래 토양수분은 설정 조건에 따른 모의값이며 실제 위성 관측값이 아닙니다."
     )
 
     with st.expander("🔬 상세 수문학 분석 · 뿌리층 수분 고갈량(Dr)과 RAW", expanded=False):
@@ -494,15 +491,31 @@ def render_forecast_irrigation_panel(selected_crop="감자", selected_grid=""):
     st.download_button("📥 5일 관개 시나리오 CSV", plan.to_csv(index=False).encode("utf-8-sig"),
                        file_name="farm119_5day_irrigation_scenario.csv", mime="text/csv",
                        key="step51_download")
+
+    with st.expander("📖 FAO-56 계산식 및 모형의 한계", expanded=False):
+        st.markdown(
+            "**TAW** = 1000 × (FC − PWP) × Zr\n\n"
+            "**RAW** = p × TAW\n\n"
+            "**ETc** = Kc × ET₀\n\n"
+            "**Dr(다음)** = Dr(이전) + ETc − 유효강수 − 가상 순관개량 "
+            "(0~TAW 제한)\n\n"
+            "**공급량(mm)** = 순관개량 / 관개효율\n\n"
+            "**물 사용량(L)** = 공급량(mm) × 면적(m²)"
+        )
+
+        st.caption(
+            "같은 날 강수와 증발산을 먼저 계산한 뒤 "
+            "관개 여부를 판단하는 단순화된 일말 모형입니다."
+        )
+
+        st.write(
+            "기상예보 오차, 강수 시각, 침투·유출, 심층침투, "
+            "수분 스트레스 및 작물 생육단계 변화는 "
+            "충분히 모형화되지 않았습니다."
+        )
+
     st.caption(
-        "산식: TAW=1000(FC−PWP)Zr, RAW=p·TAW, ETc=Kc·ET₀, "
-        "Dr(다음)=Dr(이전)+ETc−유효강수−가상 순관개량 (0~TAW 제한). "
-        "공급량(mm)=순관개량/관개효율; 사용량(L)=공급량(mm)×면적(m²). "
-        "같은 날 강수·증발산을 먼저 계산한 뒤 관개 여부를 판단하는 단순화된 일말 모형입니다."
-    )
-    st.info(
-        "⚠️ 미래 뿌리층 수분은 위성/센서 실측이나 AI 예측값이 아닙니다. "
-        "기상예보 오차, 강수의 시각, 침투·유출, 심층침투, 실제 증발산의 수분 스트레스 및 "
-        "작물 생육단계 변화는 충분히 모형화되지 않았습니다. 실제 농업 관개 지시로 사용하지 마세요."
+        "연구·시연용 계산 결과이며 실제 관개 지시나 자동제어 기능이 아닙니다."
     )
     st.caption("자료: Open-Meteo Forecast API(https://open-meteo.com/en/docs) · 계산 개념: FAO-56 Ch.8, Allen et al. (1998)")
+
