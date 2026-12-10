@@ -49,8 +49,7 @@ def render_ai_comparison_panel(selected_grid=None, selected_date=None):
     st.divider()
     st.subheader("🧪 연구 결과 | AI 모델 A·B·C 비교")
     st.caption(
-        "기존 지도·AI 결과는 그대로 유지합니다. 아래는 2018년 자료를 날짜 기준으로 "
-        "학습/평가 분리해 얻은 **별도의 연구 비교 결과**입니다."
+        "2018년 자료를 날짜별로 분리하여 학습·평가한 모델 비교 결과입니다."
     )
 
     if not PREDICTIONS.is_file() or not SUMMARY.is_file():
@@ -77,11 +76,18 @@ def render_ai_comparison_panel(selected_grid=None, selected_date=None):
 
     count = len(df)
     test_days = int(df["date"].nunique())
-    st.info(
-        f"분석 대상: **평가용 {count:,}개 격자·날짜 관측값 / {test_days}개 관측일**. "
-        "같은 날짜의 격자를 학습과 평가에 동시에 넣지 않았으며, "
-        "현장 자료로 판정을 검증하지 않았습니다."
+        st.info(
+        f"평가 대상: {count:,}개 관측값 / {test_days}개 관측일"
     )
+
+    with st.expander("학습·평가 자료 구성 및 분석 방법", expanded=False):
+        st.write("학습자료: 37개 관측일, 2,439개 관측값")
+        st.write(f"평가자료: {test_days}개 관측일, {count:,}개 관측값")
+        st.write(
+            "동일 날짜의 격자가 학습과 평가에 동시에 포함되지 않도록 "
+            "날짜 단위로 자료를 분리했습니다."
+        )
+        st.caption("현장 자료를 이용한 판정 정확도 검증은 수행하지 않았습니다.")
 
     count_by_model = {
         name: int(df[col].eq(-1).sum())
