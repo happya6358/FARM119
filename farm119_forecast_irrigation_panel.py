@@ -244,9 +244,10 @@ def render_forecast_irrigation_panel(selected_crop="감자", selected_grid=""):
     period = f"{start.month}/{start.day}–{end.month}/{end.day}"
     if end.year != start.year:
         period = f"{start.month}/{start.day}–{end.year}년 {end.month}/{end.day}"
-    a.metric(f"{start.year}년 예측 기간" if is_live_weather else f"{start.year}년 시연용 기간", period)
-    a.caption(f"한국 시간 오늘({today.month}월 {today.day}일) 기준 · 내일부터 5일" if is_live_weather
-              else "예시 기상자료로 계산한 5일")
+    a.metric("금일 기준 5일 전망 기간", period)
+    a.caption(
+        f"기준일: {today.year}.{today.month:02d}.{today.day:02d.}"
+    )
     b.metric("5일 예보 강수 합계" if is_live_weather else "5일 가상 강수 합계",
              f"{weather['rain_mm'].sum():.1f} mm")
     c.metric("5일 기준증발산량 합계" if is_live_weather else "5일 가상 기준증발산량 합계",
