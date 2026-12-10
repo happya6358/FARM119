@@ -102,9 +102,9 @@ def render_guided_flow_panel(selected_grid, selected_date, selected_crop,
         dr = min(taw, max(0.0, (fc - root_theta) * zr * 1000))
         threshold_theta = fc - (p_percent / 100) * (fc - pwp)
         x, y, z = st.columns(3)
-        x.metric("작물이 쓸 수 있는 물 (TAW)", f"{taw:.1f} mm")
-        y.metric("관개 검토 기준량 (RAW)", f"{raw:.1f} mm")
-        z.metric("뿌리층 물 부족량 (Dr)", f"{dr:.1f} mm")
+        x.metric("총 이용가능수분(TAW)", f"{taw:.1f} mm")
+        y.metric("쉽게 이용가능수분(RAW)", f"{raw:.1f} mm")
+        z.metric("뿌리층 물 부족량(Dr)", f"{dr:.1f} mm")
         if dr >= raw:
             st.warning(f"현재 설정에서 관개 검토 기준 도달 (θ={root_theta:.3f}, 기준 θ={threshold_theta:.3f} m³/m³)")
         else:
