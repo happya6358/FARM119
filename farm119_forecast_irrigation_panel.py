@@ -246,7 +246,7 @@ def render_forecast_irrigation_panel(selected_crop="감자", selected_grid=""):
         period = f"{start.month}/{start.day}–{end.year}년 {end.month}/{end.day}"
     a.metric("금일 기준 5일 전망 기간", period)
     a.caption(
-        f"기준일: {today.year}.{today.month:02d}.{today.day:02d.}"
+        f"기준일: {today.strftime('%Y.%m.%d')} · 내일부터 5일"
     )
     b.metric("5일 예보 강수 합계" if is_live_weather else "5일 가상 강수 합계",
              f"{weather['rain_mm'].sum():.1f} mm")
