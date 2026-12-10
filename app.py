@@ -234,11 +234,11 @@ with tab_ai:
         a2.metric("평소와 다름", f"{int((ai_day['anomaly_label'] == -1).sum())}개")
         a3.metric("분석 격자 수", f"{ai_day['grid_id'].nunique()}개")
 
-        st.caption(
-            "선택한 관측일의 AI 분석 결과입니다. "
-            "평소와 비슷은 학습 자료에서 흔히 나타난 관측 패턴, "
-            "평소와 다름은 상대적으로 드문 관측 패턴을 의미합니다."
-        )
+        st.caption('선택한 관측일의 AI 분석 결과입니다.')
+
+        st.caption('🟢 "평소와 비슷": 학습 자료에서 흔히 나타난 관측 패턴')
+
+        st.caption('🟠 "평소와 다름": 상대적으로 드문 관측 패턴')
 
         matched = ai_day.loc[ai_day["grid_id"] == selected_grid]
         if matched.empty or matched.iloc[0]['anomaly_label'] not in (-1, 1):
