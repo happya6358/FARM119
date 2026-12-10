@@ -159,9 +159,21 @@ def render_qa_farmratio_panel(soil, grid, ai=None, selected_grid=None, selected_
                          alt.Tooltip("QA 제외 비율 (%):Q", title="QA 제외 비율", format=".1f")]
             ).properties(height=240))
             st.altair_chart(chart, use_container_width=True)
+    
+    st.info(
+        "📊 **그래프 읽는 방법**\n\n"
+        "🔵 점 하나는 3 km 위성 격자 하나를 의미합니다.\n\n"
+        "**가로축:** 격자 내 밭이 차지하는 면적 비율(%)\n\n"
+        "**세로축:** 전체 관측자료 중 연구용 품질 기준에 따라 제외된 자료의 비율(%)\n\n"
+        "**분석 결과:** 밭 면적 비율이 비슷한 격자에서도 "
+        "관측자료의 제외 비율은 다르게 나타납니다. "
+        "따라서 밭 면적 비율뿐만 아니라 위성자료의 품질도 "
+        "함께 고려해야 합니다."
+    )
+
     st.caption(
-        "점은 3 km 격자별 집계이며, 단순 관찰용입니다. "
-        "밭 포함 면적비와 QA 제외 비율 간 관계로 정확도나 인과성을 판단할 수 없습니다."
+        "품질 선별 제외 비율은 실제 토양수분 관측의 오차율을 의미하지 않으며, "
+        "이 그래프만으로 두 변수의 인과관계를 판단할 수 없습니다."
     )
 
     st.markdown("#### 선택 격자·날짜 확인")
