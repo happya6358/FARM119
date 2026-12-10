@@ -313,10 +313,10 @@ def render_forecast_irrigation_panel(selected_crop="감자", selected_grid=""):
         return
 
     s1, s2, s3, s4 = st.columns(4)
-    s1.metric("작물이 쓸 수 있는 물 (TAW)", f"{summary['taw_mm']:.1f} mm")
-    s2.metric("RAW · 관리 기준 고갈량", f"{summary['raw_mm']:.1f} mm")
-    s3.metric("가상 관개 계산일", f"{summary['irrigation_days']}일")
-    s4.metric("예상 물 공급량", f"{summary['total_water_litres']:,.0f} L")
+    s1.metric("총 이용가능수분(TAW)", f"{summary['taw_mm']:.1f} mm")
+    s2.metric("쉽게 이용가능수분(RAW)", f"{summary['raw_mm']:.1f} mm")
+    s3.metric("뿌리층 물 부족량(Dr)", f"{summary['irrigation_days']}일")
+    s4.metric("뿌리층 물 부족량(Dr) (mm)", f"{summary['total_water_litres']:,.0f} L")
 
     if summary["initial_dr_mm"] >= summary["raw_mm"]:
         st.warning(
