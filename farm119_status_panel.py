@@ -131,11 +131,11 @@ def render_status_panel(selected_grid, selected_date, selected_crop,
 
     b1, b2, b3 = st.columns(3)
     with b1:
-        st.metric("총 이용가능수분 TAW", f"{taw:.1f} mm")
+        st.metric("총 이용가능수분(TAW)", f"{taw:.1f} mm")
     with b2:
-        st.metric("쉽게 이용가능수분 RAW", f"{raw:.1f} mm")
+        st.metric("쉽게 이용가능수분(RAW)", f"{raw:.1f} mm")
     with b3:
-        st.metric("물 부족량 Dr", f"{dr_capped:.1f} mm")
+        st.metric("뿌리층 물 부족량(Dr)", f"{dr_capped:.1f} mm")
 
     if dr_capped >= raw:
         st.warning(
