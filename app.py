@@ -180,17 +180,15 @@ with tab_map:
         tooltip=folium.GeoJsonTooltip(fields=['grid_id', 'soil_moisture', 'farm_ratio'],
         aliases=['격자 ID', '토양수분 (m³/m³)', '밭 포함 면적비 (%)'], localize=True))
     geojson.add_to(m)
+    
     if map_mode == "토양수분":
         cmap.add_to(m)
     if map_view == "부여군 확대":
         b = grid.total_bounds
         m.fit_bounds([[b[1], b[0]], [b[3], b[2]]])
-    if map_view == "부여군 확대":
-        b = grid.total_bounds
-        m.fit_bounds([[b[1], b[0]], [b[3], b[2]]])
-    if map_mode == "AI 관측 패턴":
     if map_mode == "AI 관측 패턴":
         st.caption("한 칸은 약 3 km × 3 km입니다. 색은 선택한 관측일의 AI 분석 결과를 보여줍니다.")
+
         items = [("#36ad77", "평소와 비슷"), ("#f97316", "평소와 다름"), ("#cbd5d1", "분석 결과 없음")]
         st.markdown(" ".join(
             f'<span style="display:inline-flex;align-items:center;gap:.35em;margin-right:1em;">'
