@@ -64,7 +64,7 @@ def render_guided_flow_panel(selected_grid, selected_date, selected_crop,
     with b:
         st.metric("🛰️ 위성 표층 토양수분", f"{sm:.3f} m³/m³" if sm is not None else "관측 없음")
         st.caption("3 km 격자 대표값 · 필지 근권 실측값 아님")
-        with c:
+    with c:
         st.metric("⚠️ 자료 품질", qa_text)
         st.caption("세부 내용은 아래 품질 정보에서 확인")
 
@@ -122,7 +122,7 @@ def render_guided_flow_panel(selected_grid, selected_date, selected_crop,
         st.session_state[f"step39_p_{selected_crop}"] = int(round(p_percent / 5) * 5)
         st.success("설정값을 복사했어요. 아래 '작물별 토양수분·관개량 시나리오'에서 가상 강수량과 면적을 변경해 보세요.")
 
-       st.caption(
+    st.caption(
         f"작물 참고값: {crop_ref}. "
         "AI 모델별 판정 결과는 AI 분석 탭에서 확인할 수 있습니다."
     )
