@@ -112,13 +112,27 @@ def render_ai_comparison_panel(selected_grid=None, selected_date=None):
     neither = int((~b & ~c).sum())
 
     st.markdown("#### 🔎 계절성 모델(B)과 강수조건 모델(C)의 판정 차이")
-    overlaps = pd.DataFrame({
-        "구분": ["두 모델 모두 다름", "B만 다름", "C만 다름", "두 모델 모두 비슷"],
-        "관측값(개)": [both, b_only, c_only, neither],
+       overlaps = pd.DataFrame({
+        "구분": [
+            "두 모델 모두 이상 판정",
+            "모델 B만 이상 판정",
+            "모델 C만 이상 판정",
+            "두 모델 모두 정상 판정"
+        ],
+        "관측 건수 (개)": [both, b_only, c_only, neither],
     })
     _ = st.dataframe(overlaps, hide_index=True, use_container_width=True)
+
     st.caption(
+        "동일한 토양수분 관측자료에 대해 계절성 및 "
+        "선행강수량 고려 여부에 따른 AI 판정 결과를 비교한 표입니다."
+    )
+    st.caption(
+        f"    st.caption(
         f"B와 C의 판정이 달라진 관측값: **{b_only + c_only:,}개 "
+        f"({(b_only + c_only)/count*100:.2f}%)**. "
+        "차이는 강수 입력변수 추가에 따른 탐색적 반응이며 예측력 검증이 아닙니다."
+    ): **{b_only + c_only:,}개 "
         f"({(b_only + c_only)/count*100:.2f}%)**. "
         "차이는 강수 입력변수 추가에 따른 탐색적 반응이며 예측력 검증이 아닙니다."
     )
