@@ -76,7 +76,7 @@ def render_ai_comparison_panel(selected_grid=None, selected_date=None):
 
     count = len(df)
     test_days = int(df["date"].nunique())
-        st.info(
+    st.info(
         f"평가 대상: {count:,}개 관측값 / {test_days}개 관측일"
     )
 
