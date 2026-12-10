@@ -127,9 +127,7 @@ def render_unified_data_panel(soil, selected_grid, selected_date=None):
         obs = obs.merge(m, on="date", how="left", validate="one_to_one")
     else:
         obs["hydromet_label"] = np.nan
-
-    obs["AI 상태"] = obs["hydromet_label"].map({-1: "이상 탐지", 1: "이상 미탐지"}).fillna("AI 판정 없음")
-
+    obs["AI 상태"] = obs["hydromet_label"].map({-1: "평소와 다름", 1: "평소와 비슷"}).fillna("분석 결과 없음")
     ov = obs.loc[obs["date"].between(start, end)].copy()
 
     c1, c2, c3 = st.columns(3)
@@ -227,7 +225,7 @@ def render_unified_data_panel(soil, selected_grid, selected_date=None):
     st.caption(
         "🌧️ 위쪽 파란 막대: 일강수량(역축, 0 mm가 위쪽이며 아래로 길어짐) · "
         "💧 아래쪽 녹색 선: 위성 토양수분 · "
-        "주황 테두리: Model C 이상 패턴(평가일만)."
+        "주황 테두리 · 모델 C가 평소와 다르다고 분류한 관측(평가일만)."
     )
     st.caption(
         "토양수분 점 사이 선은 관측일을 이은 것으로, 일별 관측이나 보간값이 아닙니다. "
@@ -278,6 +276,7 @@ def render_unified_data_panel(soil, selected_grid, selected_date=None):
         }, na_rep="—"),
         hide_index=True, use_container_width=True, height=365
     )
+    st.caption("AI 상태 · 평소와 비슷 = 흔히 관측된 패턴 · 평소와 다름 = 드물게 관측된 패턴 · 분석 결과 없음 = 해당 날짜·격자의 모델 C 결과가 없음")
     st.download_button("📥 통합 분석표 CSV", out.to_csv(index=False).encode("utf-8-sig"),
                        file_name=f"FARM119_{selected_grid}_integrated_2018.csv", mime="text/csv",
                        key="farm119_452_export")
@@ -292,4 +291,4 @@ def render_unified_data_panel(soil, selected_grid, selected_date=None):
                          alt.Tooltip("temperature_c:Q", title="평균기온", format=".1f")]
             ).properties(height=210)
             st.altair_chart(temp_chart, use_container_width=True)
-    st.caption("연구용 시연 · 위성 표층 토양수분과 근권 수분은 다릅니다. NASA POWER 강수량은 실제 필지 강수 관측이나 예보가 아닙니다.")
+    st.caption("연구용 시연 · 위성 표층 토양수분과 뿌리층 수분은 다릅니다. NASA POWER 강수량은 실제 필지 강수 관측이나 예보가 아닙니다.")

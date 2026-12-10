@@ -114,7 +114,7 @@ def simulate_five_days(
     if not all(math.isfinite(float(v)) for v in finite_vals):
         raise ValueError("모든 설정값은 유한한 숫자여야 합니다.")
     if not (0 <= pwp < fc <= 1 and pwp <= theta <= fc):
-        raise ValueError("수분 조건: 0 ≤ PWP < FC ≤ 1, PWP ≤ 초기 근권 수분 ≤ FC가 필요합니다.")
+        raise ValueError("수분 조건: 0 ≤ PWP < FC ≤ 1, PWP ≤ 초기 뿌리층 수분 ≤ FC가 필요합니다.")
     if not (0 < zr <= 3 and 0 < p <= 1 and 0 < kc <= 2 and 0 <= rain_capture <= 1
             and 0 < application_efficiency <= 1 and plot_area_m2 > 0
             and 0 <= target_raw_fraction <= 1 and 0 <= forecast_rain_multiplier <= 2):
@@ -185,8 +185,8 @@ def render_forecast_irrigation_panel(selected_crop="감자", selected_grid=""):
 
     st.markdown("### 🌦️ 5일 미래 관개 플래너")
     st.caption(
-        "내일부터 5일간 예보를 이용한 **가정 근권 수분수지**입니다. "
-        "현재 실측 근권 토양수분이나 2018년 위성값을 미래의 관측값으로 사용하지 않습니다. "
+        "선택한 기상자료와 시작 수분으로 앞으로 5일간 뿌리층에 남을 물을 계산합니다. "
+        "현재 실측 뿌리층 토양수분이나 2018년 위성값을 미래의 관측값으로 사용하지 않습니다. "
         "실제 관개 지시·자동제어 기능은 없습니다."
     )
     mode = st.radio(
@@ -237,21 +237,35 @@ def render_forecast_irrigation_panel(selected_crop="감자", selected_grid=""):
         weather = example_weather(today=today)
         st.warning("지금 표시된 강수량·기온·ET₀는 **시연용 가상 값**입니다. 실제 일기예보가 아닙니다.")
 
+    # STEP54: 기상 입력의 출처와 모형 초기조건의 출처를 화면에서 분리 표시.
+    # 계산식/기상 API/위젯 설정 키는 STEP53과 동일하게 유지한다.
+    is_live_weather = mode.startswith("🌤️")
     a, b, c = st.columns(3)
-    a.metric("예측 기간", f"{weather.iloc[0]['date']:%m/%d}–{weather.iloc[-1]['date']:%m/%d}")
-    b.metric("5일 예보 강수 합계", f"{weather['rain_mm'].sum():.1f} mm")
-    c.metric("5일 기준증발산량 합계", f"{weather['eto_mm'].sum():.1f} mm")
+    start = weather.iloc[0]["date"]
+    end = weather.iloc[-1]["date"]
+    period = f"{start.month}/{start.day}–{end.month}/{end.day}"
+    if end.year != start.year:
+        period = f"{start.month}/{start.day}–{end.year}년 {end.month}/{end.day}"
+    a.metric(f"{start.year}년 예측 기간" if is_live_weather else f"{start.year}년 시연용 기간", period)
+    a.caption(f"한국 시간 오늘({today.month}월 {today.day}일) 기준 · 내일부터 5일" if is_live_weather
+              else "예시 기상자료로 계산한 5일")
+    b.metric("5일 예보 강수 합계" if is_live_weather else "5일 가상 강수 합계",
+             f"{weather['rain_mm'].sum():.1f} mm")
+    c.metric("5일 기준증발산량 합계" if is_live_weather else "5일 가상 기준증발산량 합계",
+             f"{weather['eto_mm'].sum():.1f} mm")
+
+    c.caption("기준증발산량은 기준 작물과 토양에서 대기로 이동하는 물의 양입니다.")
 
     zr_default, p_default = DEFAULT_CROP_CONDITIONS.get(str(selected_crop), (0.5, 0.35))
     kc_default = CROP_KC_EXAMPLES.get(str(selected_crop), 0.90)
-    st.markdown(f"#### 🌱 {selected_crop} | 시연용 근권 설정")
-    st.caption(f"선택 격자: {selected_grid or '지정 없음'} · Kc, 근권 수분, 토양상수는 현장 측정값이 아닌 가정값입니다.")
+    st.markdown(f"#### 🌱 {selected_crop} | 뿌리층 수분 설정")
+    st.caption(f"선택한 격자 {selected_grid or '지정 없음'} · 시작 수분과 작물·토양 조건은 사용자가 조정하는 예시 값입니다.")
     with st.expander("토양·작물·관개 조건 설정", expanded=True):
         x1, x2, x3 = st.columns(3)
         with x1:
-            fc = st.number_input("포장용수량 FC (m³/m³)", 0.05, 0.70, 0.30, 0.01, key="step51_fc")
+            fc = st.number_input("물이 빠진 뒤 흙이 머금는 수분 FC (m³/m³)", 0.05, 0.70, 0.30, 0.01, key="step51_fc")
         with x2:
-            pwp = st.number_input("영구위조점 PWP (m³/m³)", 0.01, 0.65, 0.10, 0.01, key="step51_pwp")
+            pwp = st.number_input("작물이 물을 흡수하기 어려운 수분 PWP (m³/m³)", 0.01, 0.65, 0.10, 0.01, key="step51_pwp")
         with x3:
             # Explicit independent root-zone assumption: no satellite initialisation.
             default_theta = st.session_state.get("step41_root_theta", 0.22)
@@ -260,22 +274,22 @@ def render_forecast_irrigation_panel(selected_crop="감자", selected_grid=""):
             except (ValueError, TypeError):
                 default_theta = 0.22
             default_theta = round(min(0.7, max(0.0, default_theta)), 3)
-            theta = st.number_input("가정 초기 근권 수분 (m³/m³)", 0.0, 0.70,
+            theta = st.number_input("초기 뿌리층 수분 (m³/m³)", 0.0, 0.70,
                                     default_theta, 0.005, format="%.3f", key=f"step51_theta_{selected_crop}")
         y1, y2, y3 = st.columns(3)
         with y1:
-            zr = st.number_input("가정 뿌리깊이 Zr (m)", 0.10, 2.00, float(zr_default), 0.05, key=f"step51_zr_{selected_crop}")
+            zr = st.number_input("뿌리깊이 Zr (m)", 0.10, 2.00, float(zr_default), 0.05, key=f"step51_zr_{selected_crop}")
         with y2:
-            p_pct = st.slider("무스트레스 고갈 허용률 p (%)", 10, 85, int(round(p_default * 100)), 5, key=f"step51_p_{selected_crop}")
+            p_pct = st.slider("물이 얼마나 줄면 관개를 검토할지 p (%)", 10, 85, int(round(p_default * 100)), 5, key=f"step51_p_{selected_crop}")
         with y3:
-            kc = st.number_input("가정 작물계수 Kc", 0.10, 1.80, float(kc_default), 0.05, key=f"step51_kc_{selected_crop}")
+            kc = st.number_input("작물계수 Kc", 0.10, 1.80, float(kc_default), 0.05, key=f"step51_kc_{selected_crop}")
         z1, z2, z3 = st.columns(3)
         with z1:
             rain_capture_pct = st.slider("강수 유효 반영률 (%)", 0, 100, 75, 5, key="step51_rain_capture")
         with z2:
             efficiency_pct = st.slider("관개 이용효율 (%)", 30, 100, 80, 5, key="step51_eff")
         with z3:
-            area_m2 = st.number_input("가정 필지 면적 (m²)", 1, 1000000, 1000, 100, key="step51_area_m2")
+            area_m2 = st.number_input("필지 면적 (m²)", 1, 1000000, 1000, 100, key="step51_area_m2")
         k1, k2 = st.columns(2)
         with k1:
             target_raw_pct = st.slider("관개 후 목표 고갈량 (RAW의 %)", 0, 95, 30, 5, key="step51_target_raw")
@@ -284,7 +298,7 @@ def render_forecast_irrigation_panel(selected_crop="감자", selected_grid=""):
         st.caption("유효강수율·Kc·효율·관리 기준은 가정에 따른 민감도 설정입니다. 지역별 토양 및 작물 생육단계 검증을 수행하지 않았습니다.")
 
     if fc <= pwp or not (pwp <= theta <= fc):
-        st.error("FC > PWP이고, 초기 근권 수분은 PWP 이상·FC 이하로 입력해야 합니다. 이전 위성값을 그대로 사용하지 마세요.")
+        st.error("FC > PWP이고, 초기 뿌리층 수분은 PWP 이상·FC 이하로 입력해야 합니다. 이전 위성값을 그대로 사용하지 마세요.")
         return
 
     try:
@@ -301,14 +315,14 @@ def render_forecast_irrigation_panel(selected_crop="감자", selected_grid=""):
         return
 
     s1, s2, s3, s4 = st.columns(4)
-    s1.metric("TAW · 총 이용가능수분", f"{summary['taw_mm']:.1f} mm")
+    s1.metric("작물이 쓸 수 있는 물 (TAW)", f"{summary['taw_mm']:.1f} mm")
     s2.metric("RAW · 관리 기준 고갈량", f"{summary['raw_mm']:.1f} mm")
     s3.metric("가상 관개 계산일", f"{summary['irrigation_days']}일")
-    s4.metric("가정 총 공급량", f"{summary['total_water_litres']:,.0f} L")
+    s4.metric("예상 물 공급량", f"{summary['total_water_litres']:,.0f} L")
 
     if summary["initial_dr_mm"] >= summary["raw_mm"]:
         st.warning(
-            f"시작 시점의 가정 근권 고갈량은 {summary['initial_dr_mm']:.1f} mm로 "
+            f"시작 시점의 뿌리층 물 부족량은 {summary['initial_dr_mm']:.1f} mm로 "
             f"RAW 관리 기준 {summary['raw_mm']:.1f} mm 이상입니다. "
             "관개 일정은 각 예보일의 강우·증발산을 먼저 계산한 뒤 결정하므로, "
             "첫날 비가 많으면 관개량이 0으로 계산될 수 있습니다. "
@@ -316,11 +330,11 @@ def render_forecast_irrigation_panel(selected_crop="감자", selected_grid=""):
         )
     if summary["irrigation_days"] == 0 and weather["rain_mm"].sum() > 0:
         st.caption(
-            "🔎 현재 설정에서는 예보 강수량 및 가정 유효강수율을 적용하면 5일간 추가 관개가 계산되지 않습니다. "
+            "🔎 현재 설정에서는 예보 강수량 및 유효강수율을 적용하면 5일간 추가 관개가 계산되지 않습니다. "
             "비가 적게 오는 조건과 비교하려면 ‘강수예보 적용 비율’을 낮춰 보세요."
         )
 
-    # STEP53: 날짜별 근권 수분 전망 (기존 수분수지 계산값을 시각화)
+    # STEP53: 날짜별 뿌리층 수분 전망 (기존 수분수지 계산값을 시각화)
     st.markdown("#### 📅 날짜별 미래 관개 결과 확인")
     days_available = plan["date"].dt.date.tolist()
     chosen_date = st.selectbox(
@@ -332,14 +346,14 @@ def render_forecast_irrigation_panel(selected_crop="감자", selected_grid=""):
     chosen_row = plan.loc[plan["date"].dt.date == chosen_date].iloc[0]
 
     day_col1, day_col2, day_col3, day_col4 = st.columns(4)
-    day_col1.metric("예상 근권 토양수분 · 무관개", f"{chosen_row['theta_no_irrig']:.3f} m³/m³")
-    day_col2.metric("예상 근권 토양수분 · 가상 관개", f"{chosen_row['theta_planned']:.3f} m³/m³")
+    day_col1.metric("물을 주지 않을 때 예상 수분", f"{chosen_row['theta_no_irrig']:.3f} m³/m³")
+    day_col2.metric("물을 줄 때 예상 수분", f"{chosen_row['theta_planned']:.3f} m³/m³")
     day_col3.metric("선택 날짜 시나리오 강수", f"{chosen_row['rain_mm']:.1f} mm")
     day_col4.metric("선택 날짜 가상 물 공급량", f"{chosen_row['water_litres']:,.0f} L")
     st.caption(
-        f"원래 예보 강수 {chosen_row['forecast_rain_mm']:.1f} mm · "
+        f"{'원래 예보' if is_live_weather else '시연용 입력'} 강수 {chosen_row['forecast_rain_mm']:.1f} mm · "
         f"작물 증발산량 {chosen_row['etc_mm']:.1f} mm · "
-        f"가정 관개량 {chosen_row['gross_irrig_mm']:.1f} mm"
+        f"예상 관개량 {chosen_row['gross_irrig_mm']:.1f} mm"
     )
     if float(chosen_row["net_irrig_mm"]) > 0:
         st.info("🌱 선택 날짜의 일말 수분수지 계산에서 가상 관개가 적용되었습니다. 실제 관개 지시는 아닙니다.")
@@ -350,8 +364,8 @@ def render_forecast_irrigation_panel(selected_crop="감자", selected_grid=""):
 
     st.markdown("#### 🌦️ 향후 5일 강수예보와 예상 토양수분 변화")
     st.caption(
-        "**위:** 가정한 시나리오 강수량 — 0 mm가 위쪽, 강수량이 클수록 아래로 내려오는 강우주상도. "
-        "**아래:** 가정 근권 토양수분 — 값이 클수록 상대적으로 수분이 많은 상태. "
+        "**위:** 예보/가상 기상자료에 시나리오 적용 비율을 반영한 강수량 — 0 mm가 위쪽, 강수량이 클수록 아래로 내려오는 강우주상도. "
+        "**아래:** 뿌리층 토양수분 — 값이 클수록 상대적으로 수분이 많은 상태. "
         "두 자료는 같은 5일 날짜축을 사용합니다."
     )
     chart_df = plan.copy()
@@ -367,7 +381,7 @@ def render_forecast_irrigation_panel(selected_crop="감자", selected_grid=""):
                 axis=alt.Axis(title="예상 강수량 (mm)")),
         tooltip=[
             alt.Tooltip("date:T", title="날짜", format="%Y-%m-%d"),
-            alt.Tooltip("forecast_rain_mm:Q", title="원래 예보 강수량 (mm)", format=".1f"),
+            alt.Tooltip("forecast_rain_mm:Q", title=("원래 예보 강수량 (mm)" if is_live_weather else "시연용 강수량 (mm)"), format=".1f"),
             alt.Tooltip("rain_mm:Q", title="시나리오 강수량 (mm)", format=".1f"),
         ],
     ).properties(height=140)
@@ -385,7 +399,7 @@ def render_forecast_irrigation_panel(selected_crop="감자", selected_grid=""):
                 axis=alt.Axis(title="날짜", labelAngle=0, labelOverlap=False)),
         y=alt.Y("예상수분:Q",
                 scale=alt.Scale(domain=[float(pwp), float(fc)], nice=False),
-                axis=alt.Axis(title="가정 근권 토양수분 (m³/m³)", format=".2f")),
+                axis=alt.Axis(title="뿌리층 토양수분 (m³/m³)", format=".2f")),
         color=alt.Color(
             "관리 시나리오:N",
             scale=alt.Scale(domain=["관개하지 않음", "가상 관개 적용"],
@@ -395,7 +409,7 @@ def render_forecast_irrigation_panel(selected_crop="감자", selected_grid=""):
         tooltip=[
             alt.Tooltip("date:T", title="날짜", format="%Y-%m-%d"),
             alt.Tooltip("관리 시나리오:N"),
-            alt.Tooltip("예상수분:Q", title="가정 토양수분", format=".3f"),
+            alt.Tooltip("예상수분:Q", title="토양수분", format=".3f"),
         ],
     )
     # RAW를 토양수분 기준으로 환산: theta_RAW = FC - RAW/(1000*Zr)
@@ -411,18 +425,18 @@ def render_forecast_irrigation_panel(selected_crop="감자", selected_grid=""):
     st.caption(
         f"🟠 관개하지 않음  |  🟢 가상 관개 적용  |  "
         f"🟡 관리 기준(점선): 약 {theta_raw:.3f} m³/m³ · "
-        "관리 기준은 설정한 FC·PWP·뿌리깊이·p로 계산한 가정값입니다."
+        "관리 기준은 설정한 FC·PWP·뿌리깊이·p로 계산한 설정값입니다."
     )
     st.info(
-        "ℹ️ 미래 토양수분은 기상예보와 **사용자가 입력한 초기 근권 수분**으로 수분수지 계산을 수행한 결과입니다. "
+        "ℹ️ 미래 토양수분은 기상예보와 **사용자가 입력한 초기 뿌리층 수분**으로 수분수지 계산을 수행한 결과입니다. "
         "2018년 위성 관측값을 현재·미래의 실측값으로 사용한 결과가 아닙니다."
     )
 
-    with st.expander("🔬 상세 수문학 분석 · 근권 수분 고갈량(Dr)과 RAW", expanded=False):
+    with st.expander("🔬 상세 수문학 분석 · 뿌리층 수분 고갈량(Dr)과 RAW", expanded=False):
         st.markdown(
-            "**근권 수분 고갈량(Dr)**은 포장용수량에 비해 뿌리 영역에서 부족한 수분의 두께(mm)입니다. "
+            "**뿌리층 수분 고갈량(Dr)**은 포장용수량에 비해 뿌리 영역에서 부족한 수분의 두께(mm)입니다. "
             "**값이 작을수록 수분이 충분**하고, **값이 클수록 건조**합니다. "
-            "점선 RAW는 작물이 수분 스트레스를 받을 가능성을 검토하기 위한 가정 관리 기준입니다."
+            "점선 RAW는 작물이 수분 스트레스를 받을 가능성을 검토하기 위한 관리 기준입니다."
         )
         d1, d2, d3 = st.columns(3)
         d1.metric("선택 날짜 · 무관개 Dr", f"{chosen_row['depletion_no_irrig_mm']:.1f} mm")
@@ -438,7 +452,7 @@ def render_forecast_irrigation_panel(selected_crop="감자", selected_grid=""):
             x=alt.X("date_label:N", sort=date_order,
                     axis=alt.Axis(title="날짜", labelAngle=0, labelOverlap=False)),
             y=alt.Y("고갈량:Q", scale=alt.Scale(domain=[0, summary["taw_mm"]]),
-                    axis=alt.Axis(title="근권 수분 고갈량 Dr (mm)")),
+                    axis=alt.Axis(title="뿌리층 수분 고갈량 Dr (mm)")),
             color=alt.Color(
                 "관리 시나리오:N",
                 scale=alt.Scale(domain=["관개하지 않음", "가상 관개 적용"],
@@ -448,7 +462,7 @@ def render_forecast_irrigation_panel(selected_crop="감자", selected_grid=""):
             tooltip=[
                 alt.Tooltip("date:T", title="날짜", format="%Y-%m-%d"),
                 alt.Tooltip("관리 시나리오:N"),
-                alt.Tooltip("고갈량:Q", title="근권 고갈량 (mm)", format=".1f"),
+                alt.Tooltip("고갈량:Q", title="뿌리층 물 부족량 (mm)", format=".1f"),
             ],
         )
         raw_rule = alt.Chart(pd.DataFrame({"raw": [summary["raw_mm"]]})).mark_rule(
@@ -457,7 +471,7 @@ def render_forecast_irrigation_panel(selected_crop="감자", selected_grid=""):
         st.altair_chart(alt.layer(dr_lines, raw_rule).properties(height=220),
                         use_container_width=True)
         st.caption(
-            "산식: Dr = 1000 × (FC − 가정 근권 토양수분) × Zr. "
+            "산식: Dr = 1000 × (FC − 뿌리층 토양수분) × Zr. "
             "당일 강수·증발산을 먼저 반영한 뒤 가상 관개 여부를 판정하는 일말 모형입니다."
         )
 
@@ -466,10 +480,11 @@ def render_forecast_irrigation_panel(selected_crop="감자", selected_grid=""):
                  "theta_no_irrig", "theta_planned", "depletion_no_irrig_mm",
                  "depletion_planned_mm", "gross_irrig_mm", "water_litres", "action"]].copy()
     view["date"] = view["date"].dt.strftime("%m-%d")
-    view.columns = ["날짜", "원래 예보 강수(mm)", "시나리오 강수(mm)", "ET₀(mm)", "ETc(mm)",
+    base_rain_label = "원래 예보 강수(mm)" if is_live_weather else "시연용 입력 강수(mm)"
+    view.columns = ["날짜", base_rain_label, "시나리오 강수(mm)", "ET₀(mm)", "ETc(mm)",
                     "예상 토양수분·무관개(m³/m³)", "예상 토양수분·계획(m³/m³)",
                     "무관개 고갈(mm)", "계획 후 고갈(mm)", "가상 공급량(mm)", "가상 물 사용량(L)", "판정"]
-    for col in ("원래 예보 강수(mm)", "시나리오 강수(mm)", "ET₀(mm)", "ETc(mm)", "무관개 고갈(mm)",
+    for col in (base_rain_label, "시나리오 강수(mm)", "ET₀(mm)", "ETc(mm)", "무관개 고갈(mm)",
                 "계획 후 고갈(mm)", "가상 공급량(mm)"):
         view[col] = view[col].round(1)
     for col in ("예상 토양수분·무관개(m³/m³)", "예상 토양수분·계획(m³/m³)"):
@@ -481,12 +496,12 @@ def render_forecast_irrigation_panel(selected_crop="감자", selected_grid=""):
                        key="step51_download")
     st.caption(
         "산식: TAW=1000(FC−PWP)Zr, RAW=p·TAW, ETc=Kc·ET₀, "
-        "Dr(다음)=Dr(이전)+ETc−가정 유효강수−가상 순관개량 (0~TAW 제한). "
+        "Dr(다음)=Dr(이전)+ETc−유효강수−가상 순관개량 (0~TAW 제한). "
         "공급량(mm)=순관개량/관개효율; 사용량(L)=공급량(mm)×면적(m²). "
         "같은 날 강수·증발산을 먼저 계산한 뒤 관개 여부를 판단하는 단순화된 일말 모형입니다."
     )
     st.info(
-        "⚠️ 미래 근권 수분은 위성/센서 실측이나 AI 예측값이 아닙니다. "
+        "⚠️ 미래 뿌리층 수분은 위성/센서 실측이나 AI 예측값이 아닙니다. "
         "기상예보 오차, 강수의 시각, 침투·유출, 심층침투, 실제 증발산의 수분 스트레스 및 "
         "작물 생육단계 변화는 충분히 모형화되지 않았습니다. 실제 농업 관개 지시로 사용하지 마세요."
     )

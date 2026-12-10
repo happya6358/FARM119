@@ -23,11 +23,11 @@ def _num(value):
 def _ai_label(value):
     label = _num(value)
     if label is None:
-        return "판정 없음", "기존 Isolation Forest 판정값이 없습니다."
+        return "분석 결과 없음", "기존 Isolation Forest 판정값이 없습니다."
     if label == -1:
-        return "이상 패턴", "통계적 이상입니다. 수분 부족/가뭄 확정이 아닙니다."
+        return "평소와 다름", "학습 자료에서 드물게 보인 패턴입니다. 수분 부족 여부는 현장에서 확인해야 합니다."
     if label == 1:
-        return "정상 패턴", "모델상 정상 패턴입니다. 적정 관개 상태라는 뜻은 아닙니다."
+        return "평소와 비슷", "학습 자료에서 흔히 보인 패턴입니다. 적정 관개 상태라는 뜻은 아닙니다."
     return "확인 필요", "예상하지 않은 AI 판정 코드입니다."
 
 
@@ -48,7 +48,7 @@ def render_guided_flow_panel(selected_grid, selected_date, selected_crop,
                              soil_moisture, qa, ai_label):
     st.subheader("🌿 FARM119 · 농경지 진단에서 가상 관개까지")
     st.caption(
-        "① 위성 관측과 AI 확인 → ② 작물별 근권 수분 관리(가정) → "
+        "① 위성 관측과 AI 확인 → ② 작물별 뿌리층 수분 계산 → "
         "③ 설정값을 아래 관개 시뮬레이션으로 전달하는 시연 흐름"
     )
     st.write(f"**선택:** {selected_grid} · {selected_date} · {selected_crop}")
@@ -72,7 +72,7 @@ def render_guided_flow_panel(selected_grid, selected_date, selected_crop,
     # Only use user-assumed root-zone theta to avoid silently equating satellite
     # surface soil moisture with a measured root-zone water content.
     zr_default, p_default, crop_ref = CROP_EXAMPLES.get(
-        str(selected_crop), (0.50, 0.50, "가정 기본값")
+        str(selected_crop), (0.50, 0.50, "기본값")
     )
     fc = _num(st.session_state.get("step41_fc", 0.30))
     pwp = _num(st.session_state.get("step41_pwp", 0.10))
@@ -80,10 +80,10 @@ def render_guided_flow_panel(selected_grid, selected_date, selected_crop,
     zr = _num(st.session_state.get(f"step41_zr_{selected_crop}", zr_default))
     p_percent = _num(st.session_state.get(f"step41_p_{selected_crop}", round(p_default * 100)))
 
-    st.markdown("#### 💧 가정한 근권 수분 관리 상태")
+    st.markdown("#### 💧 설정한 뿌리층 수분 관리 상태")
     st.caption(
-        "아래 계산은 **AI 이상 판정과 독립적**입니다. '🤖 AI 분석' 탭의 "
-        "'농경지 상태 한눈에 보기'에서 조정한 FC·PWP·가정 근권 수분·뿌리깊이·p를 읽습니다. "
+        "아래 계산은 **AI 관측 패턴 판정과 독립적**입니다. '🤖 AI 분석' 탭의 "
+        "'농경지 상태 한눈에 보기'에서 조정한 FC·PWP·뿌리층 수분·뿌리깊이·p를 읽습니다. "
         "아직 조정하지 않았다면 시연 기본값이 적용됩니다."
     )
     valid = (None not in (fc, pwp, root_theta, zr, p_percent)
@@ -95,23 +95,23 @@ def render_guided_flow_panel(selected_grid, selected_date, selected_crop,
         dr = min(taw, max(0.0, (fc - root_theta) * zr * 1000))
         threshold_theta = fc - (p_percent / 100) * (fc - pwp)
         x, y, z = st.columns(3)
-        x.metric("TAW · 총 이용가능수분", f"{taw:.1f} mm")
-        y.metric("RAW · 쉽게 이용가능수분", f"{raw:.1f} mm")
-        z.metric("Dr · 가정 고갈량", f"{dr:.1f} mm")
+        x.metric("작물이 쓸 수 있는 물 (TAW)", f"{taw:.1f} mm")
+        y.metric("관개 검토 기준량 (RAW)", f"{raw:.1f} mm")
+        z.metric("뿌리층 물 부족량 (Dr)", f"{dr:.1f} mm")
         if dr >= raw:
-            st.warning(f"가정 시나리오에서 관개 검토 기준 도달 (θ={root_theta:.3f}, 기준 θ={threshold_theta:.3f} m³/m³)")
+            st.warning(f"현재 설정에서 관개 검토 기준 도달 (θ={root_theta:.3f}, 기준 θ={threshold_theta:.3f} m³/m³)")
         else:
-            st.success(f"가정 시나리오에서 관개 검토 기준 미도달 (θ={root_theta:.3f}, 기준 θ={threshold_theta:.3f} m³/m³)")
+            st.success(f"현재 설정에서 관개 검토 기준 미도달 (θ={root_theta:.3f}, 기준 θ={threshold_theta:.3f} m³/m³)")
         if root_theta < pwp:
-            st.warning("가정 근권 수분이 PWP보다 낮습니다. 고갈량은 TAW 이내로 제한해 표시합니다.")
+            st.warning("뿌리층 수분이 PWP보다 낮습니다. 고갈량은 TAW 이내로 제한해 표시합니다.")
     else:
-        st.error("가정값이 유효하지 않습니다. AI 분석 탭에서 FC>PWP 등 입력 조건을 확인해 주세요.")
+        st.error("설정값이 유효하지 않습니다. AI 분석 탭에서 FC>PWP 등 입력 조건을 확인해 주세요.")
 
     # Transfer Step41 user assumptions to the widgets in the Step39 panel,
     # which is rendered *after* this panel in the same Streamlit script run.
     can_transfer = valid and sm is not None and 0 <= sm <= 1
     if st.button(
-        "🚿 현재 가정값을 아래 '작물별 관개량 시나리오'에 적용",
+        "🚿 현재 설정값을 아래 '작물별 관개량 시나리오'에 적용",
         type="primary", use_container_width=True,
         disabled=not can_transfer, key="step44_apply_settings",
     ):
@@ -125,6 +125,6 @@ def render_guided_flow_panel(selected_grid, selected_date, selected_crop,
     st.caption(
         f"작물 참고값: {crop_ref}. 여기의 AI 판정은 기존 화면의 2018년 기본 모델이며, "
         "Model C 홀드아웃(10일) 판정은 별도 'AI 분석' 비교 패널에서 확인합니다. "
-        "Step39의 관개량은 가정한 근권 조건·강수에 의한 계산값이며 실측/권장 관개량이 아닙니다."
+        "Step39의 관개량은 설정한 뿌리층 조건·강수에 의한 계산값이며 실측/권장 관개량이 아닙니다."
     )
     st.divider()

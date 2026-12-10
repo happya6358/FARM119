@@ -85,8 +85,8 @@ def _prepare_grid_records(soil_all, rain, holdout, grid_id):
     h["date"] = pd.to_datetime(h["date"], errors="coerce").dt.normalize()
     obs = obs.merge(h, on="date", how="left", validate="one_to_one")
     obs["ai_evaluation"] = obs["hydromet_label"].map({
-        -1: "C: 이상 패턴", 1: "C: 정상 패턴"
-    }).fillna("C: 평가 대상 아님")
+        -1: "C: 평소와 다름", 1: "C: 평소와 비슷"
+    }).fillna("C: 분석 결과 없음")
     return obs.sort_values("date").reset_index(drop=True), fallback_count
 
 
@@ -160,7 +160,7 @@ def render_rain_soil_panel(soil, selected_grid, selected_date=None):
                  alt.Tooltip("rainfall_mm:Q", title="강수량 (mm)", format=".2f")]
     ).properties(height=165, title="NASA POWER 일강수량 (광역 보조자료)")
 
-    status_domain = ["C: 이상 패턴", "C: 정상 패턴", "C: 평가 대상 아님"]
+    status_domain = ["C: 평소와 다름", "C: 평소와 비슷", "C: 분석 결과 없음"]
     status_colors = ["#df823c", "#218b69", "#708391"]
     soil_chart = alt.Chart(o_view).mark_circle(size=85, opacity=0.92).encode(
         x=alt.X("date:T", title="2018년 날짜", scale=alt.Scale(domain=[xmin.isoformat(), xmax.isoformat()])),
@@ -175,7 +175,7 @@ def render_rain_soil_panel(soil, selected_grid, selected_date=None):
     st.caption(
         "위쪽은 POWER의 **매일** 기록, 아래쪽 점은 위성이 **실제로 관측한 날짜만** 표시합니다. "
         "선으로 연결하거나 결측일을 보간하지 않았습니다. "
-        "회색은 AI 정상 판정이 아니라 **Model C 평가 대상이 아닌 날짜**입니다."
+        "회색은 해당 관측일에 모델 C의 분석 결과가 없다는 뜻입니다."
     )
 
     st.markdown("#### 선택 관측일 전후 수분 변화와 선행강수")
@@ -228,5 +228,5 @@ def render_rain_soil_panel(soil, selected_grid, selected_date=None):
         "STEP38과 동일하게 부여 주변 LST를 UTC+08:30으로 근사하여 **관측 전 완료된 날**까지의 "
         "강수량을 집계했습니다. 관측일 간격이 불규칙하며, 두 시계열의 동시 변화만으로 강우가 "
         "토양수분 변화를 일으켰다고 단정할 수 없습니다. 관개·증발산·토양 특성도 반영되지 않았습니다. "
-        "Model C는 일부 QA 조건 적용 후의 날짜별 보류 평가 결과이며 실제 이상 정답이 아닙니다."
+        "Model C는 일부 QA 조건 적용 후의 날짜별 보류 평가 결과이며 현장 검증 결과와는 구분됩니다."
     )

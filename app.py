@@ -1,5 +1,4 @@
 from pathlib import Path
-import time
 
 import folium
 import numpy as np
@@ -117,7 +116,7 @@ with st.sidebar:
     selected_date = st.selectbox("📅 관측 날짜", dates, index=len(dates)-1, format_func=lambda d: d.strftime("%Y년 %m월 %d일"))
     selected_crop = st.selectbox("🌾 재배 작물", list(CROPS))
     map_view = st.radio("🗺️ 지도 범위", ["부여군 확대", "대한민국 전체"], horizontal=False)
-    map_mode = st.radio("🎨 지도 표시", ["토양수분", "AI 이상탐지"])
+    map_mode = st.radio("🎨 지도 표시", ["토양수분", "AI 관측 패턴"])
     st.markdown("---")
     st.caption(f"위성자료: SMAP–Sentinel-1 3 km\n\n기준: 2018년 과거 관측자료\n\n자료: {source_file}")
 
@@ -135,7 +134,7 @@ st.markdown("""
   <div class="eyebrow">SOIL MOISTURE INTELLIGENCE · BU YEO, KOREA</div>
   <h1>FARM119</h1>
   <p>농경지 수분 상태를 읽고, 관리의 다음 단계를 설계합니다.<br>
-  위성 토양수분 모니터링 · 이상 패턴 분석 · 가상 관개</p>
+  위성 토양수분 관측 · AI 관측 패턴 분석 · 가상 관개</p>
 </div>
 """, unsafe_allow_html=True)
 
@@ -143,7 +142,7 @@ c1, c2, c3, c4 = st.columns(4)
 c1.metric("농경지 포함 격자", f"{len(grid)}개")
 c2.metric("해당 날짜 관측 격자", f"{soil_day['grid_id'].nunique()}개")
 c3.metric("관측 격자 평균", f"{soil_day['soil_moisture'].mean():.3f} m³/m³" if len(soil_day) else "자료 없음")
-c4.metric("해당 날짜 이상탐지", f"{int((ai_day['anomaly_label']==-1).sum())}개" if not ai_day.empty else "자료 없음")
+c4.metric("평소와 다른 격자", f"{int((ai_day['anomaly_label']==-1).sum())}개" if not ai_day.empty else "자료 없음")
 
 if removed_duplicates:
     st.warning(f"웹 표시를 위해 동일 날짜·격자 중복 {removed_duplicates}행을 임시 제외했습니다. 공식 분석에는 일별 대표 관측 CSV를 사용하세요.")
@@ -152,7 +151,7 @@ st.caption("⚠️ NASA 품질 미충족 관측이 포함된 탐색적 분석입
 tab_map, tab_ai, tab_crop, tab_water, tab_forecast, tab_data = st.tabs(['🗺️ 농경지 지도', '🧠 AI 분석', '🌾 작물 가이드', '🚿 가상 관개', '🌦️ 미래 관개', '📊 데이터 분석'])
 
 with tab_map:
-    st.subheader("부여군 3 km 토양수분 분포")
+    st.subheader("부여군 토양수분 AI 분석 지도" if map_mode == "AI 관측 패턴" else "부여군 3 km 토양수분 분포")
     center = grid.geometry.union_all().centroid
     if map_view == "대한민국 전체":
         m = folium.Map(location=[36.4, 127.8], zoom_start=7, tiles="OpenStreetMap", control_scale=True)
@@ -166,8 +165,8 @@ with tab_map:
         p = feature["properties"]
         sm = p.get("soil_moisture")
         label = p.get("anomaly_label")
-        if map_mode == "AI 이상탐지":
-            if label is None or pd.isna(label):
+        if map_mode == "AI 관측 패턴":
+            if label not in (-1, 1):
                 color = "#cbd5d1"
             elif int(label) == -1:
                 color = "#f97316"
@@ -188,7 +187,16 @@ with tab_map:
         m.fit_bounds([[b[1], b[0]], [b[3], b[2]]])
     else:
         st.caption("전국 보기에서는 부여군이 작게 표시됩니다. 부여군 확대를 선택하면 격자를 자세히 볼 수 있습니다.")
-    st.caption("🟢 정상 패턴 · 🟠 AI 이상탐지 · 회색: 관측/분석자료 없음" if map_mode == "AI 이상탐지" else "색상은 토양수분 값이며, 작물의 적정 수분 판정은 아닙니다.")
+    if map_mode == "AI 관측 패턴":
+        st.caption("한 칸은 약 3 km × 3 km입니다. 색은 선택한 관측일의 AI 분석 결과를 보여줍니다.")
+        items = [("#36ad77", "평소와 비슷"), ("#f97316", "평소와 다름"), ("#cbd5d1", "분석 결과 없음")]
+        st.markdown(" ".join(
+            f'<span style="display:inline-flex;align-items:center;gap:.35em;margin-right:1em;">'
+            f'<i aria-hidden="true" style="width:.8em;height:.8em;border-radius:50%;background:{color};'
+            f'border:1px solid #66756d;"></i>{label}</span>' for color, label in items
+        ), unsafe_allow_html=True)
+    else:
+        st.caption("색은 격자의 표층 토양수분을 나타냅니다. 회색은 해당 날짜의 관측값이 없는 곳입니다.")
     result = st_folium(m, height=470, use_container_width=True, returned_objects=["last_active_drawing"], key="farm119_map")
     if result and isinstance(result.get("last_active_drawing"), dict):
         clicked_id = result["last_active_drawing"].get("properties", {}).get("grid_id")
@@ -213,26 +221,30 @@ sm = selected_row["soil_moisture"]
 qa = selected_row["qa"]
 
 with tab_ai:
-    st.subheader('🧠 Isolation Forest 이상탐지')
-    st.caption("2018년 3,959개 날짜별 대표 관측 레코드로 학습한 탐색적 결과 · contamination=0.05 설정")
+    st.subheader('🧠 평소와 다른 관측 패턴 찾기')
+    with st.expander("분석 방법"):
+        st.write("Isolation Forest가 2018년 관측 자료를 학습해 드문 패턴을 찾습니다. 학습 자료의 약 5%를 평소와 다른 쪽으로 분류하도록 설정했습니다.")
     if ai_day.empty:
         st.info("이 날짜의 AI 분석 결과가 없습니다.")
     else:
         a1, a2, a3 = st.columns(3)
-        a1.metric("정상 패턴", int((ai_day['anomaly_label'] == 1).sum()))
-        a2.metric("이상탐지", int((ai_day['anomaly_label'] == -1).sum()))
+        a1.metric("평소와 비슷", int((ai_day['anomaly_label'] == 1).sum()))
+        a2.metric("평소와 다름", int((ai_day['anomaly_label'] == -1).sum()))
         a3.metric("분석 격자 수", ai_day["grid_id"].nunique())
         matched = ai_day.loc[ai_day["grid_id"] == selected_grid]
-        if matched.empty:
+        if matched.empty or matched.iloc[0]['anomaly_label'] not in (-1, 1):
             st.info(f"{selected_grid}의 해당 날짜 AI 결과가 없습니다.")
         else:
             a = matched.iloc[0]
             if int(a["anomaly_label"]) == -1:
-                st.warning(f"🟠 {selected_grid} : 일반적인 관측 패턴에서 벗어난 값")
+                st.warning(f"🟠 {selected_grid} : 평소와 다름")
             else:
-                st.success(f"🟢 {selected_grid} : 모델상 정상 패턴")
-            st.metric("AI 이상점수 (낮을수록 이상에 가까움)", f"{a['anomaly_score']:.4f}")
-    st.info("AI 이상탐지는 가뭄 판정이나 관개 필요성 예측이 아닙니다. 모델의 독립 검증은 아직 수행하지 않았습니다.")
+                st.success(f"🟢 {selected_grid} : 평소와 비슷")
+            score = a["anomaly_score"]
+            if pd.notna(score):
+                st.metric("관측 패턴 점수", f"{score:.4g}")
+                st.caption("0 미만 · 평소와 다름 ｜ 0 이상 · 평소와 비슷. 점수가 낮을수록 드문 관측 패턴입니다. 작물에 가장 좋은 점수는 따로 없습니다.")
+    st.info("이 점수는 관측 패턴의 차이를 보여줍니다. 가뭄이나 물을 줄 시점은 현장 수분 상태를 함께 살펴야 합니다.")
     # FARM119 STEP40 model A/B/C holdout panel
     from farm119_ai_comparison_panel import render_ai_comparison_panel
     render_ai_comparison_panel(selected_grid=selected_grid, selected_date=selected_date)
@@ -268,9 +280,9 @@ with tab_water:
     else:
         s1, s2, s3 = st.columns(3)
         with s1:
-            fc = st.number_input("포장용수량 FC (m³/m³)", 0.01, 0.80, 0.30, 0.01)
+            fc = st.number_input("물이 빠진 뒤 흙이 머금는 수분 FC (m³/m³)", 0.01, 0.80, 0.30, 0.01)
         with s2:
-            pwp = st.number_input("영구위조점 PWP (m³/m³)", 0.0, 0.70, 0.10, 0.01)
+            pwp = st.number_input("작물이 물을 흡수하기 어려운 수분 PWP (m³/m³)", 0.0, 0.70, 0.10, 0.01)
         with s3:
             threshold = st.slider("시연용 수분 관리 기준 (%)", 10, 90, 50, 5)
         s4, s5, s6 = st.columns(3)
@@ -279,7 +291,7 @@ with tab_water:
         with s5:
             efficiency = st.slider("유효 저장 비율 (%)", 30, 100, 80, 5)
         with s6:
-            depth = st.slider("가정 토양층 깊이 (m)", 0.10, 1.00, 0.30, 0.05)
+            depth = st.slider("토양층 깊이 (m)", 0.10, 1.00, 0.30, 0.05)
         if fc <= pwp:
             st.error("포장용수량은 영구위조점보다 커야 합니다.")
         else:
@@ -287,8 +299,8 @@ with tab_water:
             status = "관리 기준 미달" if available < threshold else "관리 기준 충족"
             if float(sm) >= fc:
                 status = "FC 이상 (추가 저장 없음)"
-            st.metric("현재 위성 토양수분", f"{float(sm):.3f} m³/m³")
-            st.metric("가정한 유효수분 잔여 비율", f"{available:.1f}%")
+            st.metric("선택일 위성 토양수분", f"{float(sm):.3f} m³/m³")
+            st.metric("작물이 쓸 수 있는 물의 잔여 비율", f"{available:.1f}%")
             if available < threshold:
                 st.warning(status)
             else:
@@ -301,23 +313,34 @@ with tab_water:
                 st.session_state["sim_key"] = sim_key
                 st.session_state["sim_done"] = False
             if st.button("🚿 스프링클러 가상 작동", type="primary", use_container_width=True):
-                if actual <= 0:
-                    st.info("현재 설정에서는 추가 저장 가능한 수분량이 0입니다.")
-                else:
-                    bar = st.progress(0)
-                    dynamic = st.empty()
-                    for step in range(21):
-                        p = step / 20
-                        bar.progress(p)
-                        dynamic.metric("가상 관개 진행 토양수분", f"{float(sm) + actual*p:.3f} m³/m³")
-                        time.sleep(0.025)
-                    st.session_state["sim_done"] = True
+                st.session_state["sim_done"] = True
+                st.session_state["sprinkler_run"] = st.session_state.get("sprinkler_run", 0) + 1
             if st.session_state.get("sim_done"):
+                from farm119_sprinkler_camera import show_camera
+                show_camera(float(sm), final, st.session_state["sprinkler_run"])
+                if actual <= 0:
+                    st.info("현재 조건에서는 흙이 더 저장할 수 있는 물이 없어 토양수분이 그대로입니다.")
                 r1, r2, r3 = st.columns(3)
                 r1.metric("관개 전", f"{float(sm):.3f} m³/m³")
                 r2.metric("관개 후 (계산)", f"{final:.3f} m³/m³", delta=f"+{actual:.3f}")
                 r3.metric("토양 저장량 (계산)", f"{actual*depth*1000:.1f} mm")
-                st.bar_chart(pd.DataFrame({"토양수분 (m³/m³)": [float(sm), final]}, index=["관개 전", "관개 후"]))
+                with st.container(border=True):
+                    st.markdown("**관개 전후 토양수분**")
+                    comparison_bars(
+                        pd.DataFrame({"토양수분": [float(sm), final]}, index=["관개 전", "관개 후 (예상)"]),
+                        "토양수분 (m³/m³)", ".3f", palette=["#829B89", "#285940"],
+                    )
+                    stages = [("작동 전", 0), ("진행 50%", 0.5), ("작동 후", 1)]
+                    st.dataframe(
+                        pd.DataFrame([
+                            {"작동 단계": stage,
+                             "예상 토양수분 (m³/m³)": f"{float(sm) + actual * fraction:.3f}",
+                             "시작 대비 증가량 (m³/m³)": f"{actual * fraction:+.3f}" if actual * fraction else "0.000"}
+                            for stage, fraction in stages
+                        ]),
+                        hide_index=True, use_container_width=True,
+                    )
+                    st.caption("중간 수분은 관개 전후 계산값을 일정한 간격으로 나눈 시연 값입니다.")
                 final_available = (final-pwp)/(fc-pwp)*100
                 if final_available >= threshold:
                     st.success("계산상 기준 충족")
@@ -348,7 +371,7 @@ with tab_water:
         if fc > pwp:
 
             expected_rain = st.slider(
-                "가정한 향후 강수량 (mm)",
+                "예상 강수량 (mm)",
                 min_value=0,
                 max_value=50,
                 value=10,
@@ -357,7 +380,7 @@ with tab_water:
             )
 
             rain_storage = st.slider(
-                "가정한 강수 유효 저장 비율 (%)",
+                "토양에 남는 빗물 비율 (%)",
                 min_value=0,
                 max_value=100,
                 value=70,
@@ -457,14 +480,14 @@ with tab_water:
                 if estimated_mm <= 0:
 
                     st.success(
-                        "가정한 강수만으로도 "
+                        "입력한 강수량만으로도 "
                         "설정한 수분 관리 기준에 도달합니다."
                     )
 
                 else:
 
                     st.metric(
-                        "가정 조건에서 기준 도달에 필요한 관개량",
+                        "기준까지 필요한 예상 관개량",
                         f"{estimated_mm:.1f} mm"
                     )
 

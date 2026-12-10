@@ -28,7 +28,7 @@ def render_irrigation_panel(initial_sm, selected_crop, selected_date, selected_g
     st.markdown("### 🌿 작물별 토양수분·관개량 시나리오")
     st.caption(
         "FAO-56의 TAW/RAW 개념을 적용한 연구·시연용 단순 계산입니다. "
-        "위성 3 km 표층 토양수분을 근권 초기 수분으로 가정하며 실제 관개 지시가 아닙니다."
+        "위성 3 km 표층 토양수분을 뿌리층 초기 수분으로 가정하며 실제 관개 지시가 아닙니다."
     )
 
     try:
@@ -39,7 +39,7 @@ def render_irrigation_panel(initial_sm, selected_crop, selected_date, selected_g
         st.info("선택한 격자·날짜에 유효한 위성 토양수분 값이 없습니다.")
         return
 
-    zr0, p0, ref = CROP_EXAMPLES.get(str(selected_crop), (0.50, 0.50, "임의 가정"))
+    zr0, p0, ref = CROP_EXAMPLES.get(str(selected_crop), (0.50, 0.50, "예시 조건"))
     st.caption(f"격자: {selected_grid} | 작물: {selected_crop} | 위성 관측일: {selected_date}")
 
     # Optional reference — historical NASA POWER rainfall, not a forecast.
@@ -54,21 +54,21 @@ def render_irrigation_panel(initial_sm, selected_crop, selected_date, selected_g
         except (ValueError, KeyError, OSError):
             pass
 
-    with st.expander("작물·토양 가정값 설정 (실제 필지값 아님)", expanded=True):
+    with st.expander("작물·토양 조건 설정", expanded=True):
         a, b, c = st.columns(3)
         with a:
-            fc = st.number_input("포장용수량 FC (m³/m³)", min_value=0.05, max_value=0.75, value=0.30, step=0.01, key="step39_fc")
+            fc = st.number_input("물이 빠진 뒤 흙이 머금는 수분 FC (m³/m³)", min_value=0.05, max_value=0.75, value=0.30, step=0.01, key="step39_fc")
         with b:
-            pwp = st.number_input("영구위조점 PWP (m³/m³)", min_value=0.01, max_value=0.65, value=0.10, step=0.01, key="step39_pwp")
+            pwp = st.number_input("작물이 물을 흡수하기 어려운 수분 PWP (m³/m³)", min_value=0.01, max_value=0.65, value=0.10, step=0.01, key="step39_pwp")
         with c:
-            theta = st.number_input("가정 초기 근권 토양수분 (m³/m³)", min_value=0.0, max_value=0.80, value=round(min(0.8, max(0.0, obs_theta)), 3), step=0.005, format="%.3f", key=f"step39_theta_{selected_grid}_{selected_date}")
+            theta = st.number_input("초기 뿌리층 토양수분 (m³/m³)", min_value=0.0, max_value=0.80, value=round(min(0.8, max(0.0, obs_theta)), 3), step=0.005, format="%.3f", key=f"step39_theta_{selected_grid}_{selected_date}")
         x, y, z = st.columns(3)
         with x:
-            zr = st.number_input("가정 뿌리깊이 Zr (m)", min_value=0.10, max_value=2.00, value=zr0, step=0.05, key=f"step39_zr_{selected_crop}")
+            zr = st.number_input("뿌리깊이 Zr (m)", min_value=0.10, max_value=2.00, value=zr0, step=0.05, key=f"step39_zr_{selected_crop}")
         with y:
-            p = st.slider("무스트레스 허용 고갈률 p (%)", min_value=10, max_value=85, value=int(round(p0*100)), step=5, key=f"step39_p_{selected_crop}")/100.0
+            p = st.slider("물이 얼마나 줄면 관개를 검토할지 p (%)", min_value=10, max_value=85, value=int(round(p0*100)), step=5, key=f"step39_p_{selected_crop}")/100.0
         with z:
-            eff = st.slider("가정 관개 이용효율 (%)", min_value=30, max_value=100, value=80, step=5, key="step39_eff")/100.0
+            eff = st.slider("관개 이용효율 (%)", min_value=30, max_value=100, value=80, step=5, key="step39_eff")/100.0
         st.caption(f"작물 기본값 출처/대응: {ref}. 뿌리깊이와 p는 생육단계·지역·토양상태에 따라 바뀌므로 직접 조정 가능.")
 
     if fc <= pwp:
@@ -84,26 +84,26 @@ def render_irrigation_panel(initial_sm, selected_crop, selected_date, selected_g
     theta_trigger = fc - p*(fc-pwp)
 
     if theta < pwp:
-        st.warning("가정 초기 수분이 PWP보다 낮습니다. 위성 표층 수분을 근권 전체에 그대로 적용한 가정이 부적절할 수 있습니다. 수치는 검증된 관개량이 아닙니다.")
+        st.warning("초기 수분이 PWP보다 낮습니다. 위성 표층 수분을 근권 전체에 그대로 적용한 가정이 부적절할 수 있습니다. 수치는 검증된 관개량이 아닙니다.")
     if theta > fc:
-        st.info("초기 수분이 FC보다 높아 계산상 근권 수분 부족분을 0으로 둡니다.")
+        st.info("초기 수분이 FC보다 높아 계산상 뿌리층 수분 부족분을 0으로 둡니다.")
 
     m1, m2, m3, m4 = st.columns(4)
     m1.metric("총 이용가능수분 TAW", f"{taw:.1f} mm")
     m2.metric("쉽게 이용가능수분 RAW", f"{raw:.1f} mm")
-    m3.metric("가정 수분 고갈량 Dr", f"{depletion:.1f} mm")
-    m4.metric("가정 관리 기준 수분", f"{theta_trigger:.3f} m³/m³")
+    m3.metric("뿌리층 물 부족량 Dr", f"{depletion:.1f} mm")
+    m4.metric("관리 기준 수분", f"{theta_trigger:.3f} m³/m³")
     if trigger:
-        st.warning("시나리오상 Dr ≥ RAW: 관개 검토 조건")
+        st.warning("계산상 Dr ≥ RAW: 관개 검토 조건")
     else:
-        st.success("시나리오상 Dr < RAW: 즉시 관개 검토 조건은 아님")
+        st.success("계산상 Dr < RAW: 즉시 관개 검토 조건은 아님")
 
     st.markdown("#### ☔ 가상 강수조건에 따른 관개량 비교")
     k1, k2, k3 = st.columns(3)
     with k1:
-        rain_mm = st.slider("가정한 향후 강수량 (mm)", 0, 100, 15, 5, key="step39_rain")
+        rain_mm = st.slider("예상 강수량 (mm)", 0, 100, 15, 5, key="step39_rain")
     with k2:
-        retain = st.slider("가정 강수 유효 저장률 (%)", 0, 100, 70, 5, key="step39_retain")/100.0
+        retain = st.slider("토양에 남는 빗물 비율 (%)", 0, 100, 70, 5, key="step39_retain")/100.0
     with k3:
         field_area = st.number_input("시연용 밭 면적 (m²)", 100, 100000, 1000, 100, key="step39_area")
 
@@ -124,8 +124,8 @@ def render_irrigation_panel(initial_sm, selected_crop, selected_date, selected_g
     t1, t2, t3 = st.columns(3)
     t1.metric("강수 미반영 가상 관개량", f"{baseline_gross:.1f} mm")
     t2.metric("강수 반영 가상 관개량", f"{after_gross:.1f} mm")
-    t3.metric("시나리오상 관개량 차이", f"{difference:.1f} mm", delta=f"{savings_pct:.1f}% (가정)")
-    st.caption(f"가정 면적 {int(field_area):,} m² 적용 시, 관개 공급량 차이 ≈ {difference*field_area/1000.0:.1f} m³ (계산상 값)")
+    t3.metric("계산상 관개량 차이", f"{difference:.1f} mm", delta=f"{savings_pct:.1f}%")
+    st.caption(f"면적 {int(field_area):,} m² 적용 시, 관개 공급량 차이 ≈ {difference*field_area/1000.0:.1f} m³ (계산상 값)")
     comparison_bars(pd.DataFrame({"관개량(mm)": [baseline_gross, after_gross]}, index=["강수 고려 전", "가상 강수 고려 후"]), "가상 관개량 (mm)", ".1f")
 
     with st.expander("📖 계산 기준과 한계 확인"):
@@ -138,7 +138,7 @@ def render_irrigation_panel(initial_sm, selected_crop, selected_date, selected_g
         )
         st.caption(
             "자료 근거: FAO Irrigation and Drainage Paper 56, Chapter 8, Table 22. "
-            "이 화면은 3 km 표층 위성 토양수분을 근권 수분으로 가정해 계산하므로 실제 생육·절수량·관개시점의 검증 결과가 아닙니다. "
+            "이 화면은 3 km 표층 위성 토양수분을 뿌리층 수분으로 가정해 계산하므로 실제 생육·절수량·관개시점의 검증 결과가 아닙니다. "
             "강수 예보, 일별 증발산·배수·유출, 토양도, 생육단계는 반영하지 않았습니다."
         )
 

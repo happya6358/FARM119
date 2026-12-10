@@ -42,7 +42,7 @@ def _load_step40(pred_path, summary_path, pred_mtime, summary_mtime):
 
 
 def _text_label(value):
-    return "이상 패턴" if int(value) == -1 else "정상 패턴"
+    return "평소와 다름" if int(value) == -1 else "평소와 비슷"
 
 
 def render_ai_comparison_panel(selected_grid=None, selected_date=None):
@@ -80,7 +80,7 @@ def render_ai_comparison_panel(selected_grid=None, selected_date=None):
     st.info(
         f"분석 대상: **평가용 {count:,}개 격자·날짜 관측값 / {test_days}개 관측일**. "
         "같은 날짜의 격자를 학습과 평가에 동시에 넣지 않았으며, "
-        "실제 이상 여부에 대한 정답은 없습니다."
+        "현장 자료로 판정을 검증하지 않았습니다."
     )
 
     count_by_model = {
@@ -99,9 +99,9 @@ def render_ai_comparison_panel(selected_grid=None, selected_date=None):
 
     chart = pd.DataFrame({
         "모델": list(count_by_model),
-        "이상탐지(개)": list(count_by_model.values()),
+        "평소와 다른 관측(개)": list(count_by_model.values()),
     }).set_index("모델")
-    comparison_bars(chart, "이상탐지 건수 (개)", ",.0f")
+    comparison_bars(chart, "평소와 다른 관측 건수 (개)", ",.0f")
 
     # 정확히 동일한 평가 관측행에서 Model B vs C 비교
     b = df["seasonal_label"].eq(-1)
@@ -113,7 +113,7 @@ def render_ai_comparison_panel(selected_grid=None, selected_date=None):
 
     st.markdown("#### 🔎 계절성 모델(B)과 강수조건 모델(C)의 판정 차이")
     overlaps = pd.DataFrame({
-        "구분": ["공통 이상", "B만 이상", "C만 이상", "공통 정상"],
+        "구분": ["두 모델 모두 다름", "B만 다름", "C만 다름", "두 모델 모두 비슷"],
         "관측값(개)": [both, b_only, c_only, neither],
     })
     _ = st.dataframe(overlaps, hide_index=True, use_container_width=True)
@@ -173,7 +173,7 @@ def render_ai_comparison_panel(selected_grid=None, selected_date=None):
     })
     for model in ("모델 A", "모델 B", "모델 C"):
         if model in renamed.columns:
-            renamed[model] = renamed[model].map({-1: "이상", 1: "정상"})
+            renamed[model] = renamed[model].map({-1: "평소와 다름", 1: "평소와 비슷"})
     _ = st.dataframe(renamed, hide_index=True, use_container_width=True, height=270)
 
     with st.expander("📚 분석조건·자료 한계 및 연구 결과 다운로드"):
@@ -182,7 +182,7 @@ def render_ai_comparison_panel(selected_grid=None, selected_date=None):
             "NASA POWER PRECTOTCORR은 부여 부근의 **광역 기상 보조자료**이며 "
             "3 km 격자별 강수 관측값이 아닙니다. "
             "POWER 일강수의 지방태양시(LST)와 한국표준시(KST) 차이가 있고, "
-            "AI 이상 판정은 가뭄·관개 필요성 판단이 아닙니다. "
+            "AI 관측 패턴 판정은 가뭄·관개 필요성 판단이 아닙니다. "
             "2018년 1개 연도, 정답 라벨 부재로 정확도 향상을 주장할 수 없습니다."
         )
         if not summary.empty:

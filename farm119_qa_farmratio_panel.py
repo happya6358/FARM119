@@ -133,13 +133,13 @@ def render_qa_farmratio_panel(soil, grid, ai=None, selected_grid=None, selected_
         관측_레코드=("qa_group", "size"),
         연구_선별조건_내=("qa_group", lambda x: int((x == "연구 선별조건 내 (권장품질 보증 아님)").sum())),
         연구_선별조건_제외=("qa_group", lambda x: int((x == "연구 선별조건 제외").sum())),
-        AI_이상탐지=("anomaly_label", lambda x: int((x == -1).sum())),
+        평소와_다른_관측=("anomaly_label", lambda x: int((x == -1).sum())),
         AI_판정_있는_레코드=("anomaly_label", lambda x: int(x.isin([-1, 1]).sum()))
     ).reset_index())
     group = g[["grid_id", "farm_percent"]].merge(group, on="grid_id", how="left")
-    for col in ("관측_레코드", "연구_선별조건_내", "연구_선별조건_제외", "AI_이상탐지", "AI_판정_있는_레코드"):
+    for col in ("관측_레코드", "연구_선별조건_내", "연구_선별조건_제외", "평소와_다른_관측", "AI_판정_있는_레코드"):
         group[col] = group[col].fillna(0).astype(int)
-    group["AI 이상 비율 (%)"] = (group["AI_이상탐지"] / group["AI_판정_있는_레코드"].replace(0, np.nan) * 100).round(1)
+    group["평소와 다른 관측 비율 (%)"] = (group["평소와_다른_관측"] / group["AI_판정_있는_레코드"].replace(0, np.nan) * 100).round(1)
     group["QA 제외 비율 (%)"] = (group["연구_선별조건_제외"] / group["관측_레코드"].replace(0, np.nan) * 100).round(1)
     st.dataframe(group.rename(columns={"grid_id": "격자 ID", "farm_percent": "밭 포함 면적비 (%)"})
                  .sort_values("밭 포함 면적비 (%)", ascending=False),
@@ -188,7 +188,7 @@ def render_qa_farmratio_panel(soil, grid, ai=None, selected_grid=None, selected_
         st.write(f"**QA 원본값:** {int(qa_raw) if pd.notna(qa_raw) else '정보 없음'}")
         st.write(f"**연구 기준 분류:** {record['qa_group']}")
         if pd.notna(record["anomaly_label"]):
-            st.write("**기존 AI 분석:** " + ("이상 패턴" if record["anomaly_label"] == -1 else "정상 패턴"))
+            st.write("**기존 AI 분석:** " + ("평소와 다름" if record["anomaly_label"] == -1 else "평소와 비슷"))
         else:
             st.write("**기존 AI 분석:** 판정 자료 없음")
     else:

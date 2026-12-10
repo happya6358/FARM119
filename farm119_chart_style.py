@@ -2,12 +2,12 @@ import altair as alt
 import streamlit as st
 
 
-def comparison_bars(frame, unit, number_format):
+def comparison_bars(frame, unit, number_format, palette=None):
     data = frame.iloc[:, :1].copy()
     data.columns = ["value"]
     data.insert(0, "category", frame.index.astype(str))
     labels = data["category"].tolist()
-    palette = ["#315E49", "#458179", "#72945E", "#476D53"]
+    palette = palette or ["#315E49", "#458179", "#72945E", "#476D53"]
     peak = data["value"].max()
     base = alt.Chart(data).encode(
         y=alt.Y("category:N", sort=labels, title=None,
