@@ -47,10 +47,9 @@ def _qa_state(raw):
     if (q & (4 | 128)) != 0:
         return "추가 검토 대상", "연구에서 적용한 품질 플래그 제외 조건에 해당합니다. 원자료를 재확인해야 합니다."
     return "탐색적 사용", (
-        "연구용 Bit 2·7 제외 조건에는 해당하지 않습니다. "
-        "다만 NASA 권장품질을 충족했다고 단정할 수는 없습니다."
+        "연구용 품질 선별 기준 적용 자료입니다. "
+        "(세부 기준은 품질 정보에서 확인)"
     )
-
 
 def render_status_panel(selected_grid, selected_date, selected_crop,
                         soil_moisture, qa, ai_label):
@@ -149,8 +148,4 @@ def render_status_panel(selected_grid, selected_date, selected_crop,
             f"(수분 {root_theta:.3f}, 기준 {threshold_theta:.3f} m³/m³)."
         )
 
-    st.info(
-        "✅ 결과 해석: **AI 관측 패턴**, **가상 수분 관리 결과**, **원본 자료 품질**을 "
-        "각각 확인하세요. 관개량은 상단 **🚿 가상 관개** 탭에서 조건을 조절할 수 있습니다. "
-        "여기서 실제 관개를 자동 권고하거나 장치를 제어하지 않습니다."
-    )
+        st.caption("관개량 시나리오는 상단 🚿 가상 관개 탭에서 확인할 수 있습니다.")
