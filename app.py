@@ -328,7 +328,7 @@ with tab_water:
                     st.markdown("**관개 전후 토양수분**")
                     comparison_bars(
                         pd.DataFrame({"토양수분": [float(sm), final]}, index=["관개 전", "관개 후 (예상)"]),
-                        "토양수분 (m³/m³)", ".3f", palette=["#829B89", "#285940"],
+                        "토양수분 (m³/m³)", ".3f",
                     )
                     stages = [("작동 전", 0), ("진행 50%", 0.5), ("작동 후", 1)]
                     st.dataframe(
