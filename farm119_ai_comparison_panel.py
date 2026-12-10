@@ -103,6 +103,7 @@ def render_ai_comparison_panel(selected_grid=None, selected_date=None):
     }).set_index("모델")
     comparison_bars(chart, "평소와 다른 관측 건수 (개)", ",.0f")
 
+   
     # 정확히 동일한 평가 관측행에서 Model B vs C 비교
     b = df["seasonal_label"].eq(-1)
     c = df["hydromet_label"].eq(-1)
@@ -111,33 +112,27 @@ def render_ai_comparison_panel(selected_grid=None, selected_date=None):
     c_only = int((~b & c).sum())
     neither = int((~b & ~c).sum())
 
-    st.markdown("#### 🔎 계절성 모델(B)과 강수조건 모델(C)의 판정 차이")
-       overlaps = pd.DataFrame({
+    st.markdown("#### 🔎 계절성 모델(B)과 강수조건 모델(C)의 판정 비교")
+
+    overlaps = pd.DataFrame({
         "구분": [
-            "두 모델 모두 이상 판정",
-            "모델 B만 이상 판정",
-            "모델 C만 이상 판정",
-            "두 모델 모두 정상 판정"
+            "두 모델 모두 평소와 다름",
+            "모델 B만 평소와 다름",
+            "모델 C만 평소와 다름",
+            "두 모델 모두 평소와 비슷"
         ],
         "관측 건수 (개)": [both, b_only, c_only, neither],
     })
+
     _ = st.dataframe(overlaps, hide_index=True, use_container_width=True)
 
     st.caption(
-        "동일한 토양수분 관측자료에 대해 계절성 및 "
-        "선행강수량 고려 여부에 따른 AI 판정 결과를 비교한 표입니다."
-    )
-    st.caption(
-        f"    st.caption(
-        f"B와 C의 판정이 달라진 관측값: **{b_only + c_only:,}개 "
-        f"({(b_only + c_only)/count*100:.2f}%)**. "
-        "차이는 강수 입력변수 추가에 따른 탐색적 반응이며 예측력 검증이 아닙니다."
-    ): **{b_only + c_only:,}개 "
-        f"({(b_only + c_only)/count*100:.2f}%)**. "
-        "차이는 강수 입력변수 추가에 따른 탐색적 반응이며 예측력 검증이 아닙니다."
+        "동일한 평가자료를 대상으로 선행강수량 추가 여부에 "
+        "따른 두 AI 모델의 관측 패턴 판정 결과를 비교한 표입니다."
     )
 
     st.markdown("#### 📅 관측일·격자별 상세 비교")
+
     choices = sorted(df["date"].dt.date.unique())
     preferred_date = None
     try:
