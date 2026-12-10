@@ -66,7 +66,14 @@ def render_guided_flow_panel(selected_grid, selected_date, selected_crop,
         st.caption("3 km 격자 대표값 · 필지 근권 실측값 아님")
     with c:
         st.metric("⚠️ 자료 품질", qa_text)
-        st.caption("세부 내용은 아래 품질 정보에서 확인")
+        if qa_text == "탐색적 사용":
+            st.caption(
+                "연구용 품질 선별 기준을 통과한 자료로, "
+                "관측 경향 파악에 활용할 수 있습니다. "
+                "단, NASA 권장 품질을 보장하지 않습니다."
+            )
+        else:
+            st.caption("세부 내용은 아래 품질 정보에서 확인")
 
     with st.expander("🔍 원본 위성자료 품질 정보", expanded=False):
         st.write(qa_info)
