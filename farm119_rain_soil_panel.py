@@ -173,9 +173,8 @@ def render_rain_soil_panel(soil, selected_grid, selected_date=None):
 
     st.altair_chart(alt.vconcat(rain_chart, soil_chart).resolve_scale(x="shared"), use_container_width=True)
     st.caption(
-        "위쪽은 POWER의 **매일** 기록, 아래쪽 점은 위성이 **실제로 관측한 날짜만** 표시합니다. "
-        "선으로 연결하거나 결측일을 보간하지 않았습니다. "
-        "회색은 해당 관측일에 모델 C의 분석 결과가 없다는 뜻입니다."
+        "강수량은 일별 자료, 토양수분은 실제 위성 관측값만 표시합니다. "
+        "회색은 Model C의 분석 결과가 없는 관측입니다."
     )
 
     st.markdown("#### 선택 관측일 전후 수분 변화와 선행강수")
@@ -223,10 +222,27 @@ def render_rain_soil_panel(soil, selected_grid, selected_date=None):
             "선행강수 기준일을 위성 날짜 하루 전으로 **근사**했습니다. "
             "해당 관측의 선행강수 해석에 주의하세요."
         )
-    st.info(
-        "**해석 범위:** POWER 일강수량은 LST 기준 광역 격자자료이고, 위성 관측 날짜는 UTC입니다. "
-        "STEP38과 동일하게 부여 주변 LST를 UTC+08:30으로 근사하여 **관측 전 완료된 날**까지의 "
-        "강수량을 집계했습니다. 관측일 간격이 불규칙하며, 두 시계열의 동시 변화만으로 강우가 "
-        "토양수분 변화를 일으켰다고 단정할 수 없습니다. 관개·증발산·토양 특성도 반영되지 않았습니다. "
-        "Model C는 일부 QA 조건 적용 후의 날짜별 보류 평가 결과이며 현장 검증 결과와는 구분됩니다."
+    with st.expander("📖 강수자료 시간 기준 및 분석 방법", expanded=False):
+        st.write(
+            "NASA POWER 일강수량은 지방태양시(LST) 기준의 "
+            "광역 격자자료이며 위성 관측 날짜는 UTC 기준입니다."
+        )
+
+        st.write(
+            "부여 지역의 지방태양시를 UTC+08:30으로 근사하여 "
+            "위성 관측 전 완료된 날까지의 선행강수량을 집계했습니다."
+        )
+
+        st.caption(
+            "위성 미관측일은 보간하지 않았으며, "
+            "관개·증발산·토양 특성은 별도로 반영하지 않았습니다."
+        )
+
+        st.caption(
+            "Model C는 연구용 품질 선별 후 날짜별로 분리한 "
+            "평가자료의 판정 결과이며 현장 검증 결과가 아닙니다."
+        )
+
+    st.caption(
+        "강수량과 토양수분의 동시 변화만으로 인과관계를 단정할 수 없습니다."
     )
